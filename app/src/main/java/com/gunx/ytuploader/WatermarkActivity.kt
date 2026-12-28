@@ -174,7 +174,7 @@ class WatermarkActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = (10 * density).toInt() }
             }
-            val editBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonTonalStyle).apply {
+            val editBtn = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonStyle).apply {
                 text = "Atur Posisi (16:9)"
                 isAllCaps = false
                 cornerRadius = (10 * density).toInt()
