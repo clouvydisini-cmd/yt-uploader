@@ -142,7 +142,7 @@ class WatermarkActivity : AppCompatActivity() {
                 R.id.nav_description -> Intent(this, DescriptionActivity::class.java)
                 else -> null
             } ?: return@setOnItemSelectedListener false
-            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            intent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             startActivity(intent)
             true
         }
