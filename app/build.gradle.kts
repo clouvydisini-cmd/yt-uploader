@@ -3,6 +3,9 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val versionCodeProp = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 1
+val versionNameProp = (project.findProperty("versionName") as String?) ?: "1.0"
+
 android {
     namespace = "com.example.ytuploader"
     compileSdk = 34
@@ -11,15 +14,30 @@ android {
         applicationId = "com.example.ytuploader"
         minSdk = 24
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = versionCodeProp
+        versionName = versionNameProp
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("../keystore/debug.keystore")
+            storePassword = "android"
+            keyAlias = "androiddebugkey"
+            keyPassword = "android"
+            storeType = "PKCS12"
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("debug")
+        }
+        debug {
+            signingConfig = signingConfigs.getByName("debug")
         }
     }
+
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
