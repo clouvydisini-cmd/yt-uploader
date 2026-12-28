@@ -1,4 +1,4 @@
-package com.example.ytuploader
+package com.gunx.ytuploader
 
 import android.content.ClipData
 import android.content.ClipboardManager

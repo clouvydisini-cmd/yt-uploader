@@ -19,7 +19,7 @@ Login Google memakai Google Identity Services (`AuthorizationClient`). Tidak per
    - Buka **Google Auth Platform -> Branding / OAuth consent screen**: isi nama app, email, dan tambahkan scope `.../auth/youtube.upload`.
    - Tambahkan akun Google kamu sebagai **Test user** (kalau app masih mode Testing).
    - Buka **Clients -> Create client -> Android**:
-     - Package name: `com.example.ytuploader`
+     - Package name: `com.gunx.ytuploader`
      - SHA-1: jalankan `./gradlew signingReport` di Android Studio, salin SHA-1 dari varian debug (atau dari APK yang dibuild GitHub Actions).
    - Tidak perlu menaruh client ID di kode. Kecocokan dicek dari package + SHA-1.
 
@@ -71,10 +71,10 @@ Login Google memakai Google Identity Services (`AuthorizationClient`). Tidak per
 
 ## File utama
 
-- `app/src/main/java/com/example/ytuploader/MainActivity.kt` — layar, login Google, alur upload, alur MediaFire
-- `app/src/main/java/com/example/ytuploader/Uploader.kt` — unduh link + resumable upload YouTube
-- `app/src/main/java/com/example/ytuploader/MediaFireApi.kt` — MediaFire Core API (upload file) + pembaca link unduhan langsung MediaFire
-- `app/src/main/java/com/example/ytuploader/SafelinkuApi.kt` — REST API Safelinku (buat shortlink)
-- `app/src/main/java/com/example/ytuploader/UploadSchedule.kt` — jadwal jam ramai + batas 6 upload/hari
+- `app/src/main/java/com/gunx/ytuploader/MainActivity.kt` — layar, login Google, alur upload, alur MediaFire
+- `app/src/main/java/com/gunx/ytuploader/Uploader.kt` — unduh link + resumable upload YouTube
+- `app/src/main/java/com/gunx/ytuploader/MediaFireApi.kt` — MediaFire Core API (upload file) + pembaca link unduhan langsung MediaFire
+- `app/src/main/java/com/gunx/ytuploader/SafelinkuApi.kt` — REST API Safelinku (buat shortlink)
+- `app/src/main/java/com/gunx/ytuploader/UploadSchedule.kt` — jadwal jam ramai + batas 6 upload/hari
 - `app/src/main/res/layout/activity_main.xml` — tampilan
 - `.github/workflows/build.yml` — build APK otomatis di GitHub Actions

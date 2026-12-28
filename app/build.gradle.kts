@@ -7,11 +7,11 @@ val versionCodeProp = (project.findProperty("versionCode") as String?)?.toIntOrN
 val versionNameProp = (project.findProperty("versionName") as String?) ?: "1.0"
 
 android {
-    namespace = "com.example.ytuploader"
+    namespace = "com.gunx.ytuploader"
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "com.example.ytuploader"
+        applicationId = "com.gunx.ytuploader"
         minSdk = 24
         targetSdk = 34
         versionCode = versionCodeProp

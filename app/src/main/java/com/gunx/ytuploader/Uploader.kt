@@ -1,4 +1,4 @@
-package com.example.ytuploader
+package com.gunx.ytuploader
 
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType

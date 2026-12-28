@@ -1,4 +1,4 @@
-package com.example.ytuploader
+package com.gunx.ytuploader
 
 import android.content.Context
 import android.content.Intent
@@ -66,7 +66,7 @@ class SettingsActivity : AppCompatActivity() {
         loginButton = findViewById(R.id.loginButton)
         loginStatus = findViewById(R.id.loginStatus)
         loginShaInfo = findViewById(R.id.loginShaInfo)
-        loginShaInfo.text = "Jika login gagal UNREGISTERED_ON_API_CONSOLE: daftarkan SHA-1 DCF995C75043AC3683BABDD1841C3CEB1D46AA7E dan paket com.example.ytuploader di Google Cloud Console (OAuth Android)."
+        loginShaInfo.text = "Jika login gagal UNREGISTERED_ON_API_CONSOLE: daftarkan SHA-1 DCF995C75043AC3683BABDD1841C3CEB1D46AA7E dan paket com.gunx.ytuploader di Google Cloud Console (OAuth Android)."
         mfEmailInput = findViewById(R.id.mfEmailInput)
         mfPasswordInput = findViewById(R.id.mfPasswordInput)
         mfAppIdInput = findViewById(R.id.mfAppIdInput)

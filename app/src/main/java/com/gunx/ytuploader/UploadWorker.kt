@@ -1,4 +1,4 @@
-package com.example.ytuploader
+package com.gunx.ytuploader
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
