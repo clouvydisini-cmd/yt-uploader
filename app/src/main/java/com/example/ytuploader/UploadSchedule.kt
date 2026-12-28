@@ -47,6 +47,35 @@ object UploadSchedule {
         return "besok ${slots.first()} WIB"
     }
 
+    /** Hitung delay (ms) ke slot berikutnya dari sekarang (hari ini atau besok). */
+    fun nextSlotDelayMillis(): Long {
+        val cal = Calendar.getInstance(zone)
+        val now = cal.timeInMillis
+        val todaySlots = slots.map { s ->
+            val parts = s.split(":")
+            val c = Calendar.getInstance(zone).apply {
+                set(Calendar.HOUR_OF_DAY, parts[0].toInt())
+                set(Calendar.MINUTE, parts[1].toInt())
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }
+            c.timeInMillis
+        }
+        for (t in todaySlots) {
+            if (t > now) return t - now
+        }
+        // besok slot pertama
+        val first = slots.first().split(":")
+        val c = Calendar.getInstance(zone).apply {
+            add(Calendar.DAY_OF_MONTH, 1)
+            set(Calendar.HOUR_OF_DAY, first[0].toInt())
+            set(Calendar.MINUTE, first[1].toInt())
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        return c.timeInMillis - now
+    }
+
     fun summary(prefs: SharedPreferences): String {
         val used = uploadsToday(prefs)
         val left = (slots.size - used).coerceAtLeast(0)

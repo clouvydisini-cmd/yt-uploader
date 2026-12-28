@@ -18,6 +18,8 @@ import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
@@ -50,6 +52,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mfUploadButton: Button
     private lateinit var mfFileText: TextView
     private lateinit var mfResultText: TextView
+    private lateinit var queueButton: Button
+    private lateinit var processQueueButton: Button
+    private lateinit var queueCountText: TextView
 
     private lateinit var thumbButton: Button
     private lateinit var thumbText: TextView
@@ -128,6 +133,9 @@ class MainActivity : AppCompatActivity() {
         mfUploadButton = findViewById(R.id.mfUploadButton)
         mfFileText = findViewById(R.id.mfFileText)
         mfResultText = findViewById(R.id.mfResultText)
+        queueButton = findViewById(R.id.queueButton)
+        processQueueButton = findViewById(R.id.processQueueButton)
+        queueCountText = findViewById(R.id.queueCountText)
 
         thumbButton = findViewById(R.id.thumbButton)
         thumbText = findViewById(R.id.thumbText)
@@ -146,6 +154,8 @@ class MainActivity : AppCompatActivity() {
         mfUploadButton.setOnClickListener { startMediaFireUpload() }
         thumbButton.setOnClickListener { thumbPicker.launch(arrayOf("image/*")) }
         uploadButton.setOnClickListener { startUpload() }
+        queueButton.setOnClickListener { addToQueue() }
+        processQueueButton.setOnClickListener { processQueueNow() }
         saveTemplateButton.setOnClickListener { saveTemplate() }
 
         templateSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -162,6 +172,10 @@ class MainActivity : AppCompatActivity() {
         refreshWatermarkSpinner()
         refreshTemplateSpinner()
         updateScheduleText()
+        updateQueueCount()
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
+        }
         setupBottomNav(R.id.nav_upload)
     }
 
@@ -170,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         updateScheduleText()
         refreshWatermarkSpinner()
         refreshTemplateSpinner()
+        updateQueueCount()
     }
 
     private fun updateScheduleText() {
@@ -567,6 +582,82 @@ class MainActivity : AppCompatActivity() {
         val pct = (done * 100 / total).toInt().coerceIn(0, 100)
         progressBar.progress = pct
         progressText.text = "$label $pct%"
+    }
+
+    private fun addToQueue() {
+        val link = linkInput.text.toString().trim()
+        val title = titleInput.text.toString().trim()
+        if (!link.startsWith("http://") && !link.startsWith("https://")) {
+            statusText.text = "Link harus diawali http:// atau https://"
+            return
+        }
+        if (title.isEmpty()) {
+            statusText.text = "Judul wajib diisi"
+            return
+        }
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val desc = descInput.text.toString()
+        val privacy = privacySpinner.selectedItem.toString()
+        val safelinkOn = safelinkCheck.isChecked
+        val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
+        val downloadUrl = downloadUrlInput.text.toString().trim()
+        val descTemplate = descTemplateInput.text.toString()
+        val autoTag = autoTagCheck.isChecked
+
+        if (safelinkOn) {
+            if (apiToken.isEmpty()) {
+                statusText.text = "Token API Safelinku wajib diisi di Pengaturan"
+                return
+            }
+            if (!downloadUrl.startsWith("http://") && !downloadUrl.startsWith("https://")) {
+                statusText.text = "Link download yang mau diperpendek harus diawali http:// atau https://"
+                return
+            }
+        }
+
+        var thumbPath: String? = null
+        val tu = thumbUri
+        if (tu != null) {
+            try {
+                val tmpThumb = File(cacheDir, "thumb_queue.png")
+                contentResolver.openInputStream(tu).use { input ->
+                    if (input != null) tmpThumb.outputStream().use { out -> input.copyTo(out) }
+                }
+                thumbPath = UploadQueue.storeThumb(this, tmpThumb)
+                tmpThumb.delete()
+            } catch (e: Exception) {
+                statusText.text = "Gagal menyiapkan thumbnail: ${e.message.orEmpty()}"
+                return
+            }
+        }
+
+        val item = QueueItem(
+            link = link,
+            title = title,
+            desc = desc,
+            privacy = privacy,
+            safelinkOn = safelinkOn,
+            apiToken = apiToken,
+            downloadUrl = downloadUrl,
+            descTemplate = descTemplate,
+            autoTag = autoTag,
+            thumbPath = thumbPath,
+            watermarkId = getSelectedWatermark()?.id
+        )
+        UploadQueue.add(this, item)
+        UploadWorker.schedule(this)
+        updateQueueCount()
+        statusText.text = "Ditambahkan ke antrian. Akan upload otomatis di jam rame."
+    }
+
+    private fun processQueueNow() {
+        val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
+        WorkManager.getInstance(this).enqueue(req)
+        statusText.text = "Memproses antrian..."
+    }
+
+    private fun updateQueueCount() {
+        queueCountText.text = "Antrian: ${UploadQueue.count(this)}"
     }
 
     private fun setBusy(busy: Boolean) {
