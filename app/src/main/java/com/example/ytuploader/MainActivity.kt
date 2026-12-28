@@ -1,9 +1,12 @@
 package com.example.ytuploader
 
 import android.content.Context
+import android.content.Intent
+import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.provider.OpenableColumns
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -23,6 +26,7 @@ import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.io.File
 import java.io.IOException
 
@@ -49,8 +53,19 @@ class MainActivity : AppCompatActivity() {
     private lateinit var mfFileText: TextView
     private lateinit var mfResultText: TextView
 
+    private lateinit var loginButton: Button
+    private lateinit var watermarkButton: Button
+    private lateinit var hashtagButton: Button
+    private lateinit var thumbButton: Button
+    private lateinit var thumbText: TextView
+    private lateinit var watermarkSpinner: Spinner
+    private lateinit var autoTagCheck: CheckBox
+    private lateinit var templateSpinner: Spinner
+    private lateinit var saveTemplateButton: Button
+
     private var mfUri: Uri? = null
     private var mfFileName: String = ""
+    private var thumbUri: Uri? = null
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
 
@@ -61,6 +76,14 @@ class MainActivity : AppCompatActivity() {
                 mfFileName = queryFileName(uri)
                 mfFileText.text = "File: $mfFileName"
                 mfResultText.text = ""
+            }
+        }
+
+    private val thumbPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                thumbUri = uri
+                thumbText.text = "Thumbnail: ${queryFileName(uri)}"
             }
         }
 
@@ -111,6 +134,16 @@ class MainActivity : AppCompatActivity() {
         mfFileText = findViewById(R.id.mfFileText)
         mfResultText = findViewById(R.id.mfResultText)
 
+        loginButton = findViewById(R.id.loginButton)
+        watermarkButton = findViewById(R.id.watermarkButton)
+        hashtagButton = findViewById(R.id.hashtagButton)
+        thumbButton = findViewById(R.id.thumbButton)
+        thumbText = findViewById(R.id.thumbText)
+        watermarkSpinner = findViewById(R.id.watermarkSpinner)
+        autoTagCheck = findViewById(R.id.autoTagCheck)
+        templateSpinner = findViewById(R.id.templateSpinner)
+        saveTemplateButton = findViewById(R.id.saveTemplateButton)
+
         privacySpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
@@ -129,12 +162,35 @@ class MainActivity : AppCompatActivity() {
         uploadButton.setOnClickListener { startUpload() }
         mfPickButton.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         mfUploadButton.setOnClickListener { startMediaFireUpload() }
+        loginButton.setOnClickListener { doGoogleLogin() }
+        watermarkButton.setOnClickListener { startActivity(Intent(this, WatermarkActivity::class.java)) }
+        hashtagButton.setOnClickListener { startActivity(Intent(this, HashtagActivity::class.java)) }
+        thumbButton.setOnClickListener { thumbPicker.launch(arrayOf("image/*")) }
+        saveTemplateButton.setOnClickListener { saveTemplate() }
+
+        templateSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (position > 0) {
+                    val templates = loadTemplates()
+                    val idx = position - 1
+                    if (idx < templates.size) descInput.setText(templates[idx])
+                }
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
+
+        refreshWatermarkSpinner()
+        refreshTemplateSpinner()
         updateScheduleText()
+
+        lifecycleScope.launch { AutoUpdater.check(this@MainActivity) }
     }
 
     override fun onResume() {
         super.onResume()
         updateScheduleText()
+        refreshWatermarkSpinner()
+        refreshTemplateSpinner()
     }
 
     private fun updateScheduleText() {
@@ -158,6 +214,76 @@ class MainActivity : AppCompatActivity() {
     private fun safeName(name: String): String {
         val n = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return if (n.isBlank()) "file_upload" else n.take(120)
+    }
+
+    private fun doGoogleLogin() {
+        setBusy(true)
+        statusText.text = "Meminta izin upload ke YouTube..."
+        requestToken { token ->
+            saveToken(token)
+            statusText.text = "Login Google berhasil."
+            setBusy(false)
+        }
+    }
+
+    private fun getStoredToken(): String? {
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val t = prefs.getString("yt_access_token", "").orEmpty()
+        val time = prefs.getLong("yt_token_time", 0L)
+        if (t.isNotEmpty() && System.currentTimeMillis() - time < 50L * 60 * 1000) return t
+        return null
+    }
+
+    private fun saveToken(token: String) {
+        getSharedPreferences("prefs", Context.MODE_PRIVATE)
+            .edit().putString("yt_access_token", token).putLong("yt_token_time", System.currentTimeMillis()).apply()
+    }
+
+    private fun loadTemplates(): List<String> {
+        val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("desc_templates", "[]").orEmpty()
+        val list = mutableListOf<String>()
+        try {
+            val arr = JSONArray(raw)
+            for (i in 0 until arr.length()) list.add(arr.getString(i))
+        } catch (_: Exception) {
+        }
+        return list
+    }
+
+    private fun refreshTemplateSpinner() {
+        val templates = loadTemplates()
+        val items = mutableListOf("Manual (ketik sendiri)")
+        items += templates.map { it.take(40) }
+        templateSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
+    }
+
+    private fun saveTemplate() {
+        val t = descInput.text.toString().trim()
+        if (t.isEmpty()) {
+            statusText.text = "Deskripsi kosong, tidak disimpan"
+            return
+        }
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val arr = JSONArray(prefs.getString("desc_templates", "[]").orEmpty())
+        arr.put(t)
+        prefs.edit().putString("desc_templates", arr.toString()).apply()
+        refreshTemplateSpinner()
+        statusText.text = "Template deskripsi disimpan."
+    }
+
+    private fun refreshWatermarkSpinner() {
+        val list = WatermarkManager.load(this)
+        val items = mutableListOf("Tanpa watermark")
+        items += list.map { it.name }
+        watermarkSpinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, items)
+    }
+
+    private fun getSelectedWatermark(): Watermark? {
+        val pos = watermarkSpinner.selectedItemPosition
+        if (pos <= 0) return null
+        val list = WatermarkManager.load(this)
+        val idx = pos - 1
+        return if (idx < list.size) list[idx] else null
     }
 
     /** Upload file yang dipilih ke MediaFire, lalu buat shortlink Safelinku kalau token ada. */
@@ -304,6 +430,7 @@ class MainActivity : AppCompatActivity() {
         val descTemplate = descTemplateInput.text.toString()
         val apiToken = apiTokenInput.text.toString().trim()
         val downloadUrl = downloadUrlInput.text.toString().trim()
+        val autoTag = autoTagCheck.isChecked
 
         if (safelinkOn) {
             if (apiToken.isEmpty()) {
@@ -318,9 +445,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         setBusy(true)
-        statusText.text = "Minta izin upload ke YouTube..."
-        requestToken { token ->
-            runUpload(token, link, title, desc, privacy, safelinkOn, apiToken, downloadUrl, descTemplate)
+        statusText.text = "Menyiapkan upload ke YouTube..."
+        val stored = getStoredToken()
+        if (stored != null) {
+            runUpload(stored, link, title, desc, privacy, safelinkOn, apiToken, downloadUrl, descTemplate, autoTag)
+        } else {
+            statusText.text = "Minta izin upload ke YouTube..."
+            requestToken { token ->
+                saveToken(token)
+                runUpload(token, link, title, desc, privacy, safelinkOn, apiToken, downloadUrl, descTemplate, autoTag)
+            }
         }
     }
 
@@ -333,7 +467,8 @@ class MainActivity : AppCompatActivity() {
         safelinkOn: Boolean,
         apiToken: String,
         downloadUrl: String,
-        descTemplate: String
+        descTemplate: String,
+        autoTag: Boolean
     ) {
         lifecycleScope.launch {
             val tmp = File(cacheDir, "video_to_upload")
@@ -348,7 +483,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                val fullDesc = buildDescription(desc, shortlink, descTemplate)
+                val fullDesc = buildDescription(desc, shortlink, descTemplate, autoTag, title)
 
                 statusText.text = "Mengunduh video..."
                 progressBar.isIndeterminate = true
@@ -365,6 +500,32 @@ class MainActivity : AppCompatActivity() {
                         token, tmp, downloaded.first, title, fullDesc, privacy
                     ) { done, total ->
                         runOnUiThread { updateProgress("Mengunggah", done, total) }
+                    }
+                }
+
+                // Upload thumbnail jika dipilih
+                val tu = thumbUri
+                if (tu != null) {
+                    statusText.text = "Mengunggah thumbnail..."
+                    try {
+                        val tmpThumb = File(cacheDir, "thumb_to_upload.png")
+                        withContext(Dispatchers.IO) {
+                            contentResolver.openInputStream(tu).use { input ->
+                                if (input != null) tmpThumb.outputStream().use { out -> input.copyTo(out) }
+                            }
+                        }
+                        val bmp = BitmapFactory.decodeFile(tmpThumb.absolutePath)
+                        if (bmp != null) {
+                            val wm = getSelectedWatermark()
+                            val finalBmp = if (wm != null) WatermarkManager.apply(bmp, wm) else bmp
+                            val outFile = WatermarkManager.saveBitmap(this@MainActivity, finalBmp, "thumb_final.png")
+                            withContext(Dispatchers.IO) {
+                                Uploader.uploadThumbnail(token, videoId, outFile)
+                            }
+                        }
+                        tmpThumb.delete()
+                    } catch (e: Exception) {
+                        statusText.text = "Video selesai, thumbnail gagal: ${e.message.orEmpty()}"
                     }
                 }
 
@@ -390,11 +551,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Gabungkan deskripsi dengan baris link Safelinku. {link} diganti shortlink. */
-    private fun buildDescription(desc: String, shortlink: String?, template: String): String {
-        if (shortlink == null) return desc
-        val t = template.ifBlank { "Link download: {link}" }
-        val line = if (t.contains("{link}")) t.replace("{link}", shortlink) else "$t $shortlink"
-        return if (desc.isBlank()) line else desc.trimEnd() + "\n\n" + line
+    private fun buildDescription(desc: String, shortlink: String?, template: String, autoTag: Boolean, title: String): String {
+        var base = desc
+        if (shortlink != null) {
+            val t = template.ifBlank { "Link download: {link}" }
+            val line = if (t.contains("{link}")) t.replace("{link}", shortlink) else "$t $shortlink"
+            base = if (base.isBlank()) line else base.trimEnd() + "\n\n" + line
+        }
+        if (autoTag) {
+            base = HashtagGenerator.fillDescription(base, title)
+        }
+        return base
     }
 
     private fun updateProgress(label: String, done: Long, total: Long) {
@@ -421,5 +588,7 @@ class MainActivity : AppCompatActivity() {
         descTemplateInput.isEnabled = !busy
         mfPickButton.isEnabled = !busy
         mfUploadButton.isEnabled = !busy
+        loginButton.isEnabled = !busy
+        thumbButton.isEnabled = !busy
     }
 }

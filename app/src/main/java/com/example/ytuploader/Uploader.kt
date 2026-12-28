@@ -6,6 +6,7 @@ import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
+import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import org.json.JSONObject
@@ -154,6 +155,19 @@ object Uploader {
                 throw UploadException("ID video tidak ditemukan di respons: $text")
             }
             return id
+        }
+    }
+
+    /** Upload thumbnail untuk video yang sudah diunggah. */
+    fun uploadThumbnail(accessToken: String, videoId: String, file: File): Boolean {
+        val body = file.asRequestBody("image/*".toMediaTypeOrNull())
+        val req = Request.Builder()
+            .url("https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=$videoId&uploadType=media")
+            .header("Authorization", "Bearer $accessToken")
+            .post(body)
+            .build()
+        client.newCall(req).execute().use { resp ->
+            return resp.isSuccessful
         }
     }
 }
