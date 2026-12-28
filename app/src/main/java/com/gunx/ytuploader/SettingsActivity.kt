@@ -165,7 +165,7 @@ class SettingsActivity : AppCompatActivity() {
         val scope = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
         val url = "https://accounts.google.com/o/oauth2/v2/auth" +
             "?client_id=${Uri.encode(clientId)}" +
-            "&redirect_uri=${Uri.encode("com.gunx.ytuploader:/oauth2redirect")}" +
+            "&redirect_uri=${Uri.encode("com.gunx.ytuploader://oauth2redirect")}" +
             "&response_type=code" +
             "&scope=${Uri.encode(scope)}" +
             "&code_challenge=${Uri.encode(challenge)}" +

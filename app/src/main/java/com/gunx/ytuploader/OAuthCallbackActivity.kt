@@ -64,7 +64,7 @@ class OAuthCallbackActivity : AppCompatActivity() {
                         .add("code", code)
                         .add("code_verifier", verifier)
                         .add("grant_type", "authorization_code")
-                        .add("redirect_uri", "com.gunx.ytuploader:/oauth2redirect")
+                        .add("redirect_uri", "com.gunx.ytuploader://oauth2redirect")
                         .build()
                     val req = Request.Builder()
                         .url("https://oauth2.googleapis.com/token")
