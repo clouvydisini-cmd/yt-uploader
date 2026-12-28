@@ -8,30 +8,26 @@ import java.util.UUID
 
 data class QueueItem(
     val id: String = UUID.randomUUID().toString(),
-    val link: String,
+    val videoPath: String,
     val title: String,
     val desc: String,
     val privacy: String,
-    val safelinkOn: Boolean,
-    val apiToken: String,
-    val downloadUrl: String,
-    val descTemplate: String,
-    val autoTag: Boolean,
+    val addonLink: String = "",
+    val addonShortlink: String? = null,
+    val descTemplate: String = "",
     val thumbPath: String? = null,
     val watermarkId: String? = null,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
-        put("link", link)
+        put("videoPath", videoPath)
         put("title", title)
         put("desc", desc)
         put("privacy", privacy)
-        put("safelinkOn", safelinkOn)
-        put("apiToken", apiToken)
-        put("downloadUrl", downloadUrl)
+        put("addonLink", addonLink)
+        put("addonShortlink", addonShortlink ?: "")
         put("descTemplate", descTemplate)
-        put("autoTag", autoTag)
         put("thumbPath", thumbPath ?: "")
         put("watermarkId", watermarkId ?: "")
         put("createdAt", createdAt)
@@ -40,15 +36,13 @@ data class QueueItem(
     companion object {
         fun fromJson(o: JSONObject): QueueItem = QueueItem(
             id = o.optString("id"),
-            link = o.optString("link"),
+            videoPath = o.optString("videoPath").ifBlank { o.optString("link") },
             title = o.optString("title"),
             desc = o.optString("desc"),
             privacy = o.optString("privacy").ifBlank { "unlisted" },
-            safelinkOn = o.optBoolean("safelinkOn"),
-            apiToken = o.optString("apiToken"),
-            downloadUrl = o.optString("downloadUrl"),
+            addonLink = o.optString("addonLink").ifBlank { o.optString("downloadUrl") },
+            addonShortlink = o.optString("addonShortlink").ifBlank { null },
             descTemplate = o.optString("descTemplate"),
-            autoTag = o.optBoolean("autoTag"),
             thumbPath = o.optString("thumbPath").ifBlank { null },
             watermarkId = o.optString("watermarkId").ifBlank { null },
             createdAt = o.optLong("createdAt", System.currentTimeMillis())
@@ -95,5 +89,28 @@ object UploadQueue {
         val dest = File(dir, "${UUID.randomUUID()}.png")
         src.copyTo(dest, overwrite = true)
         return dest.absolutePath
+    }
+
+    /** Salin file video dari perangkat ke storage internal, kembalikan path-nya. */
+    fun storeVideo(ctx: Context, src: File, ext: String): String {
+        val dir = File(ctx.filesDir, "queue_videos").apply { mkdirs() }
+        val safeExt = ext.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "mp4" }
+        val dest = File(dir, "${UUID.randomUUID()}.$safeExt")
+        src.copyTo(dest, overwrite = true)
+        return dest.absolutePath
+    }
+
+    /** Hapus file video dan thumbnail milik item antrian. */
+    fun deleteFiles(ctx: Context, item: QueueItem) {
+        try {
+            File(item.videoPath).delete()
+        } catch (_: Exception) {
+        }
+        item.thumbPath?.let {
+            try {
+                File(it).delete()
+            } catch (_: Exception) {
+            }
+        }
     }
 }

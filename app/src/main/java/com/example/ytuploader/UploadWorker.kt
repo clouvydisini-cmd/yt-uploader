@@ -33,33 +33,41 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         }
 
         val item = queue.first()
+        val videoFile = File(item.videoPath)
+        if (!videoFile.exists()) {
+            UploadQueue.remove(ctx, item.id)
+            notify(ctx, "File video tidak ditemukan: ${item.title}")
+            scheduleNext(ctx)
+            return Result.success()
+        }
+
         val token = getStoredToken()
         if (token == null) {
             notify(ctx, "Login YouTube diperlukan untuk memproses antrian.")
             return Result.failure()
         }
 
-        val tmp = File(ctx.cacheDir, "worker_video")
+        val tmp = videoFile
         try {
-            var shortlink: String? = null
-            if (item.safelinkOn && item.apiToken.isNotEmpty() && item.downloadUrl.startsWith("http")) {
-                try {
-                    shortlink = withContext(Dispatchers.IO) {
-                        SafelinkuApi.createShortlink(item.apiToken, item.downloadUrl)
+            var shortlink: String? = item.addonShortlink
+            if (shortlink == null && item.addonLink.isNotBlank()) {
+                val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
+                if (apiToken.isNotBlank()) {
+                    try {
+                        shortlink = withContext(Dispatchers.IO) {
+                            SafelinkuApi.createShortlink(apiToken, item.addonLink)
+                        }
+                    } catch (_: Exception) {
                     }
-                } catch (_: Exception) {
                 }
             }
 
-            val keyword = item.title.ifBlank { deriveName(item.link) }
-            val fullDesc = buildDescription(item.desc, shortlink, item.descTemplate, item.autoTag, keyword)
+            val keyword = item.title.ifBlank { deriveName(item.videoPath) }
+            val fullDesc = buildDescription(item.desc, shortlink, item.descTemplate, keyword)
 
-            val downloaded = withContext(Dispatchers.IO) {
-                Uploader.download(item.link, tmp) { _, _ -> }
-            }
-
+            val mime = mimeFor(videoFile.name)
             val videoId = withContext(Dispatchers.IO) {
-                Uploader.upload(token, tmp, downloaded.first, item.title, fullDesc, item.privacy) { _, _ -> }
+                Uploader.upload(token, tmp, mime, item.title, fullDesc, item.privacy) { _, _ -> }
             }
 
             // Thumbnail
@@ -86,6 +94,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             UploadSchedule.recordUpload(prefs)
             UploadHistory.add(ctx, item.title, videoId, shortlink)
             UploadQueue.remove(ctx, item.id)
+            UploadQueue.deleteFiles(ctx, item)
             notify(ctx, "Upload selesai: ${item.title}")
 
             scheduleNext(ctx)
@@ -93,8 +102,6 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         } catch (e: Exception) {
             notify(ctx, "Gagal upload ${item.title}: ${e.message.orEmpty()}")
             return Result.retry()
-        } finally {
-            tmp.delete()
         }
     }
 
@@ -105,21 +112,28 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         return null
     }
 
-    private fun deriveName(link: String): String =
-        link.substringAfterLast('/').substringBefore('?').substringBeforeLast('.')
-            .replace(Regex("[^A-Za-z0-9 _-]"), " ").trim()
+    private fun deriveName(path: String): String =
+        File(path).name.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), " ").trim()
 
-    private fun buildDescription(desc: String, shortlink: String?, template: String, autoTag: Boolean, keyword: String): String {
+    private fun buildDescription(desc: String, shortlink: String?, template: String, keyword: String): String {
         var base = desc
         if (shortlink != null) {
             val t = template.ifBlank { "Link download: {link}" }
             val line = if (t.contains("{link}")) t.replace("{link}", shortlink) else "$t $shortlink"
             base = if (base.isBlank()) line else base.trimEnd() + "\n\n" + line
         }
-        if (autoTag) {
-            base = HashtagGenerator.fillDescription(base, keyword)
-        }
+        base = HashtagGenerator.fillDescription(base, keyword)
         return base
+    }
+
+    private fun mimeFor(name: String): String {
+        val lower = name.lowercase()
+        return when {
+            lower.endsWith(".mov") -> "video/quicktime"
+            lower.endsWith(".webm") -> "video/webm"
+            lower.endsWith(".mkv") -> "video/x-matroska"
+            else -> "video/mp4"
+        }
     }
 
     private fun scheduleNext(ctx: Context) {
@@ -157,3 +171,4 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         }
     }
 }
+EOF

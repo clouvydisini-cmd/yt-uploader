@@ -94,7 +94,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="8dp"
-                android:text="Catatan: klik Safelinku tidak bisa diambil otomatis (Safelinku tidak menyediakan API klik). Isi manual lewat tombol 'Set klik'. Persentase = klik/tayangan." 
+                android:text="Tayangan diambil dari YouTube (butuh login Google)."
                 android:textSize="11sp"
                 android:textColor="@color/text" />
 

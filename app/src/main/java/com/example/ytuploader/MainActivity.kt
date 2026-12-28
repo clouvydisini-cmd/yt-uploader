@@ -9,7 +9,6 @@ import android.provider.OpenableColumns
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
-import android.widget.CheckBox
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.Spinner
@@ -36,17 +35,17 @@ import java.io.IOException
 class MainActivity : AppCompatActivity() {
 
     private lateinit var statusText: TextView
-    private lateinit var linkInput: EditText
     private lateinit var titleInput: EditText
     private lateinit var descInput: EditText
     private lateinit var privacySpinner: Spinner
     private lateinit var uploadButton: Button
     private lateinit var progressBar: ProgressBar
     private lateinit var progressText: TextView
-    private lateinit var safelinkCheck: CheckBox
-    private lateinit var downloadUrlInput: EditText
     private lateinit var descTemplateInput: EditText
     private lateinit var scheduleText: TextView
+
+    private lateinit var videoButton: Button
+    private lateinit var videoText: TextView
 
     private lateinit var mfPickButton: Button
     private lateinit var mfUploadButton: Button
@@ -59,15 +58,37 @@ class MainActivity : AppCompatActivity() {
     private lateinit var thumbButton: Button
     private lateinit var thumbText: TextView
     private lateinit var watermarkSpinner: Spinner
-    private lateinit var autoTagCheck: CheckBox
     private lateinit var templateSpinner: Spinner
     private lateinit var saveTemplateButton: Button
 
+    private var videoPath: String? = null
+    private var videoFileName: String = ""
+    private var thumbUri: Uri? = null
     private var mfUri: Uri? = null
     private var mfFileName: String = ""
-    private var thumbUri: Uri? = null
+    private var addonLink: String = ""
+    private var addonShortlink: String? = null
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
+
+    private val videoPicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                val name = queryFileName(uri)
+                val safe = safeName(name)
+                val tmp = File(cacheDir, "video_pick_$safe")
+                try {
+                    contentResolver.openInputStream(uri)?.use { input ->
+                        tmp.outputStream().use { out -> input.copyTo(out) }
+                    }
+                    videoPath = tmp.absolutePath
+                    videoFileName = name
+                    videoText.text = "Video: $name"
+                } catch (e: Exception) {
+                    statusText.text = "Gagal baca video: ${e.message.orEmpty()}"
+                }
+            }
+        }
 
     private val filePicker =
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
@@ -117,17 +138,17 @@ class MainActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
 
         statusText = findViewById(R.id.statusText)
-        linkInput = findViewById(R.id.linkInput)
         titleInput = findViewById(R.id.titleInput)
         descInput = findViewById(R.id.descInput)
         privacySpinner = findViewById(R.id.privacySpinner)
         uploadButton = findViewById(R.id.uploadButton)
         progressBar = findViewById(R.id.progressBar)
         progressText = findViewById(R.id.progressText)
-        safelinkCheck = findViewById(R.id.safelinkCheck)
-        downloadUrlInput = findViewById(R.id.downloadUrlInput)
         descTemplateInput = findViewById(R.id.descTemplateInput)
         scheduleText = findViewById(R.id.scheduleText)
+
+        videoButton = findViewById(R.id.videoButton)
+        videoText = findViewById(R.id.videoText)
 
         mfPickButton = findViewById(R.id.mfPickButton)
         mfUploadButton = findViewById(R.id.mfUploadButton)
@@ -140,7 +161,6 @@ class MainActivity : AppCompatActivity() {
         thumbButton = findViewById(R.id.thumbButton)
         thumbText = findViewById(R.id.thumbText)
         watermarkSpinner = findViewById(R.id.watermarkSpinner)
-        autoTagCheck = findViewById(R.id.autoTagCheck)
         templateSpinner = findViewById(R.id.templateSpinner)
         saveTemplateButton = findViewById(R.id.saveTemplateButton)
 
@@ -150,6 +170,7 @@ class MainActivity : AppCompatActivity() {
             listOf("unlisted", "private", "public")
         )
 
+        videoButton.setOnClickListener { videoPicker.launch(arrayOf("video/*")) }
         mfPickButton.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         mfUploadButton.setOnClickListener { startMediaFireUpload() }
         thumbButton.setOnClickListener { thumbPicker.launch(arrayOf("image/*")) }
@@ -185,6 +206,7 @@ class MainActivity : AppCompatActivity() {
         refreshWatermarkSpinner()
         refreshTemplateSpinner()
         updateQueueCount()
+        findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_upload
     }
 
     private fun updateScheduleText() {
@@ -273,7 +295,6 @@ class MainActivity : AppCompatActivity() {
     private fun startMediaFireUpload() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val email = prefs.getString("mf_email", "").orEmpty()
-        val password = mfPasswordInputNotAvailable()
         val appId = prefs.getString("mf_app_id", "42511").orEmpty()
         val uri = mfUri
         if (uri == null) {
@@ -284,13 +305,8 @@ class MainActivity : AppCompatActivity() {
             statusText.text = "Atur akun MediaFire di Pengaturan dulu"
             return
         }
-        // password not persisted; ask via dialog
-        // For simplicity, require password input here is not available, so prompt user to use settings? 
-        // We'll keep a temporary password field by reading from a dialog.
         promptPasswordAndUpload(email, appId, uri)
     }
-
-    private fun mfPasswordInputNotAvailable(): String = ""
 
     private fun promptPasswordAndUpload(email: String, appId: String, uri: Uri) {
         val input = EditText(this).apply { hint = "Password MediaFire"; inputType = android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
@@ -332,11 +348,11 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                downloadUrlInput.setText(link)
+                addonLink = link
                 var shortlink: String? = null
                 var shortlinkError = ""
                 val token = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("safelink_api_token", "").orEmpty()
-                if (token.isNotEmpty() && safelinkCheck.isChecked) {
+                if (token.isNotEmpty()) {
                     statusText.text = "Membuat shortlink Safelinku..."
                     try {
                         shortlink = withContext(Dispatchers.IO) {
@@ -347,13 +363,14 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
+                addonShortlink = shortlink
                 val out = StringBuilder("MediaFire: ").append(link)
                 if (shortlink != null) out.append("\nSafelinku: ").append(shortlink)
-                if (token.isNotEmpty() && shortlink == null && safelinkCheck.isChecked) {
+                if (token.isNotEmpty() && shortlink == null) {
                     out.append("\nSafelinku gagal: ").append(shortlinkError)
                 }
                 mfResultText.text = out.toString()
-                statusText.text = "MediaFire selesai. Link sudah diisi ke kolom link download."
+                statusText.text = "MediaFire selesai. Link sudah siap untuk deskripsi."
                 progressBar.isIndeterminate = false
                 progressBar.progress = 100
                 progressText.text = "100%"
@@ -412,12 +429,13 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun startUpload() {
-        val link = linkInput.text.toString().trim()
-        val title = titleInput.text.toString().trim()
-        if (!link.startsWith("http://") && !link.startsWith("https://")) {
-            statusText.text = "Link harus diawali http:// atau https://"
+        val vp = videoPath
+        val videoFile = if (vp != null) File(vp) else null
+        if (videoFile == null || !videoFile.exists()) {
+            statusText.text = "Pilih video dulu"
             return
         }
+        val title = titleInput.text.toString().trim()
         if (title.isEmpty()) {
             statusText.text = "Judul wajib diisi"
             return
@@ -433,79 +451,41 @@ class MainActivity : AppCompatActivity() {
 
         val desc = descInput.text.toString()
         val privacy = privacySpinner.selectedItem.toString()
-        val safelinkOn = safelinkCheck.isChecked
         val descTemplate = descTemplateInput.text.toString()
-        val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
-        val downloadUrl = downloadUrlInput.text.toString().trim()
-        val autoTag = autoTagCheck.isChecked
-
-        if (safelinkOn) {
-            if (apiToken.isEmpty()) {
-                statusText.text = "Token API Safelinku wajib diisi di Pengaturan"
-                return
-            }
-            if (!downloadUrl.startsWith("http://") && !downloadUrl.startsWith("https://")) {
-                statusText.text = "Link download yang mau diperpendek harus diawali http:// atau https://"
-                return
-            }
-            prefs.edit().putString("safelink_api_token", apiToken).apply()
-        }
 
         setBusy(true)
         statusText.text = "Menyiapkan upload ke YouTube..."
         val stored = getStoredToken()
         if (stored != null) {
-            runUpload(stored, link, title, desc, privacy, safelinkOn, apiToken, downloadUrl, descTemplate, autoTag)
+            runUpload(stored, videoFile, title, desc, privacy, descTemplate)
         } else {
             statusText.text = "Minta izin upload ke YouTube..."
             requestToken { token ->
                 saveToken(token)
-                runUpload(token, link, title, desc, privacy, safelinkOn, apiToken, downloadUrl, descTemplate, autoTag)
+                runUpload(token, videoFile, title, desc, privacy, descTemplate)
             }
         }
     }
 
     private fun runUpload(
         token: String,
-        link: String,
+        videoFile: File,
         title: String,
         desc: String,
         privacy: String,
-        safelinkOn: Boolean,
-        apiToken: String,
-        downloadUrl: String,
-        descTemplate: String,
-        autoTag: Boolean
+        descTemplate: String
     ) {
         lifecycleScope.launch {
-            val tmp = File(cacheDir, "video_to_upload")
             try {
-                var shortlink: String? = null
-                if (safelinkOn) {
-                    statusText.text = "Membuat shortlink Safelinku..."
-                    progressBar.isIndeterminate = true
-                    progressText.text = "Safelinku"
-                    shortlink = withContext(Dispatchers.IO) {
-                        SafelinkuApi.createShortlink(apiToken, downloadUrl)
-                    }
-                }
+                val keyword = title.ifBlank { videoFileName }
+                val fullDesc = buildDescription(desc, addonShortlink, descTemplate, keyword)
 
-                val keyword = title.ifBlank { deriveName(link) }
-                val fullDesc = buildDescription(desc, shortlink, descTemplate, autoTag, keyword)
-
-                statusText.text = "Mengunduh video..."
+                statusText.text = "Mengunggah video..."
                 progressBar.isIndeterminate = true
-                val downloaded = withContext(Dispatchers.IO) {
-                    Uploader.download(link, tmp) { done, total ->
-                        runOnUiThread { updateProgress("Mengunduh", done, total) }
-                    }
-                }
-
-                statusText.text = "Mengunggah ke YouTube..."
-                progressBar.isIndeterminate = true
+                val mime = mimeFor(videoFile.name)
                 val videoId = withContext(Dispatchers.IO) {
                     Uploader.upload(
-                        token, tmp, downloaded.first, title, fullDesc, privacy
+                        token, videoFile, mime, title, fullDesc, privacy
                     ) { done, total ->
                         runOnUiThread { updateProgress("Mengunggah", done, total) }
                     }
@@ -537,42 +517,40 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 UploadSchedule.recordUpload(getSharedPreferences("prefs", Context.MODE_PRIVATE))
-                UploadHistory.add(this@MainActivity, title, videoId, shortlink)
+                UploadHistory.add(this@MainActivity, title, videoId, addonShortlink)
                 updateScheduleText()
 
                 progressBar.isIndeterminate = false
                 progressBar.progress = 100
                 progressText.text = "100%"
-                statusText.text = if (shortlink == null) {
-                    "Selesai: https://youtu.be/$videoId"
-                } else {
-                    "Selesai: https://youtu.be/$videoId\nSafelinku: $shortlink"
-                }
+                statusText.text = "Selesai: https://youtu.be/$videoId"
             } catch (e: Exception) {
                 statusText.text = "Gagal: ${e.message.orEmpty()}"
             } finally {
-                tmp.delete()
                 progressBar.isIndeterminate = false
                 setBusy(false)
             }
         }
     }
 
-    private fun deriveName(link: String): String {
-        return link.substringAfterLast('/').substringBefore('?').substringBeforeLast('.')
-            .replace(Regex("[^A-Za-z0-9 _-]"), " ").trim()
+    private fun mimeFor(name: String): String {
+        val lower = name.lowercase()
+        return when {
+            lower.endsWith(".mov") -> "video/quicktime"
+            lower.endsWith(".webm") -> "video/webm"
+            lower.endsWith(".mkv") -> "video/x-matroska"
+            else -> "video/mp4"
+        }
     }
 
-    private fun buildDescription(desc: String, shortlink: String?, template: String, autoTag: Boolean, keyword: String): String {
+    private fun buildDescription(desc: String, shortlink: String?, template: String, keyword: String): String {
         var base = desc
         if (shortlink != null) {
             val t = template.ifBlank { "Link download: {link}" }
             val line = if (t.contains("{link}")) t.replace("{link}", shortlink) else "$t $shortlink"
             base = if (base.isBlank()) line else base.trimEnd() + "\n\n" + line
         }
-        if (autoTag) {
-            base = HashtagGenerator.fillDescription(base, keyword)
-        }
+        base = HashtagGenerator.fillDescription(base, keyword)
         return base
     }
 
@@ -589,35 +567,22 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun addToQueue() {
-        val link = linkInput.text.toString().trim()
-        val title = titleInput.text.toString().trim()
-        if (!link.startsWith("http://") && !link.startsWith("https://")) {
-            statusText.text = "Link harus diawali http:// atau https://"
+        val vp = videoPath
+        val videoFile = if (vp != null) File(vp) else null
+        if (videoFile == null || !videoFile.exists()) {
+            statusText.text = "Pilih video dulu"
             return
         }
+        val title = titleInput.text.toString().trim()
         if (title.isEmpty()) {
             statusText.text = "Judul wajib diisi"
             return
         }
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+
         val desc = descInput.text.toString()
         val privacy = privacySpinner.selectedItem.toString()
-        val safelinkOn = safelinkCheck.isChecked
-        val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
-        val downloadUrl = downloadUrlInput.text.toString().trim()
         val descTemplate = descTemplateInput.text.toString()
-        val autoTag = autoTagCheck.isChecked
-
-        if (safelinkOn) {
-            if (apiToken.isEmpty()) {
-                statusText.text = "Token API Safelinku wajib diisi di Pengaturan"
-                return
-            }
-            if (!downloadUrl.startsWith("http://") && !downloadUrl.startsWith("https://")) {
-                statusText.text = "Link download yang mau diperpendek harus diawali http:// atau https://"
-                return
-            }
-        }
 
         var thumbPath: String? = null
         val tu = thumbUri
@@ -635,16 +600,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        val ext = videoFile.name.substringAfterLast('.', "mp4")
+        val storedVideo = UploadQueue.storeVideo(this, videoFile, ext)
+
         val item = QueueItem(
-            link = link,
+            videoPath = storedVideo,
             title = title,
             desc = desc,
             privacy = privacy,
-            safelinkOn = safelinkOn,
-            apiToken = apiToken,
-            downloadUrl = downloadUrl,
+            addonLink = addonLink,
+            addonShortlink = addonShortlink,
             descTemplate = descTemplate,
-            autoTag = autoTag,
             thumbPath = thumbPath,
             watermarkId = getSelectedWatermark()?.id
         )
@@ -666,16 +632,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun setBusy(busy: Boolean) {
         uploadButton.isEnabled = !busy
-        linkInput.isEnabled = !busy
+        videoButton.isEnabled = !busy
         titleInput.isEnabled = !busy
         descInput.isEnabled = !busy
         privacySpinner.isEnabled = !busy
-        safelinkCheck.isEnabled = !busy
-        downloadUrlInput.isEnabled = !busy
-        descTemplateInput.isEnabled = !busy
         mfPickButton.isEnabled = !busy
         mfUploadButton.isEnabled = !busy
         thumbButton.isEnabled = !busy
+        templateSpinner.isEnabled = !busy
+        saveTemplateButton.isEnabled = !busy
     }
 
     private fun setupBottomNav(current: Int) {
@@ -709,3 +674,4 @@ class MainActivity : AppCompatActivity() {
         return super.onOptionsItemSelected(item)
     }
 }
+EOF

@@ -46,6 +46,11 @@ class WatermarkActivity : AppCompatActivity() {
         setupBottomNav(R.id.nav_watermark)
     }
 
+    override fun onResume() {
+        super.onResume()
+        findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_watermark
+    }
+
     private fun refresh() {
         container.removeAllViews()
         val list = WatermarkManager.load(this)

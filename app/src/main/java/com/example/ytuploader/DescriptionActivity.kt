@@ -66,6 +66,11 @@ class DescriptionActivity : AppCompatActivity() {
         setupBottomNav(R.id.nav_description)
     }
 
+    override fun onResume() {
+        super.onResume()
+        findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_description
+    }
+
     private fun loadTemplates(): List<String> {
         val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("desc_templates", "[]").orEmpty()
         val list = mutableListOf<String>()

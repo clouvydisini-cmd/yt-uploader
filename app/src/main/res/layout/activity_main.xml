@@ -25,8 +25,9 @@
             android:orientation="vertical"
             android:padding="20dp">
 
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Link video langsung (mp4/mov/webm)" android:textStyle="bold" android:textColor="@color/text" />
-            <EditText android:id="@+id/linkInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://contoh.com/video.mp4" android:inputType="textUri" android:singleLine="true" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Video (dari perangkat)" android:textStyle="bold" android:textColor="@color/text" />
+            <Button android:id="@+id/videoButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Pilih Video" />
+            <TextView android:id="@+id/videoText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Belum ada video" android:textSize="12sp" android:textColor="@color/text" />
 
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Judul" android:textStyle="bold" android:textColor="@color/text" />
             <EditText android:id="@+id/titleInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Judul video" android:inputType="text" android:singleLine="true" />
@@ -37,29 +38,21 @@
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Privasi" android:textStyle="bold" android:textColor="@color/text" />
             <Spinner android:id="@+id/privacySpinner" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="MediaFire (upload file dari HP)" android:textStyle="bold" android:textColor="@color/text" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="MediaFire (upload file addon dari HP)" android:textStyle="bold" android:textColor="@color/text" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Atur akun MediaFire di Pengaturan" android:textSize="12sp" android:textColor="@color/text" />
-            <Button android:id="@+id/mfPickButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Pilih File" />
+            <Button android:id="@+id/mfPickButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Pilih File Addon" />
             <TextView android:id="@+id/mfFileText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Belum ada file" android:textSize="12sp" android:textColor="@color/text" />
             <Button android:id="@+id/mfUploadButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Upload ke MediaFire" />
             <TextView android:id="@+id/mfResultText" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="12sp" android:textColor="@color/text" />
 
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Safelinku (REST API shortlink)" android:textStyle="bold" android:textColor="@color/text" />
-            <CheckBox android:id="@+id/safelinkCheck" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Buat shortlink Safelinku dan taruh di deskripsi" android:textColor="@color/text" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Link download asli yang mau diperpendek" android:textSize="12sp" android:textColor="@color/text" />
-            <EditText android:id="@+id/downloadUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://contoh.com/addon.mcpack" android:inputType="textUri" android:singleLine="true" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Teks link di deskripsi ({link} diganti shortlink)" android:textSize="12sp" android:textColor="@color/text" />
-            <EditText android:id="@+id/descTemplateInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Link download: {link}" android:inputType="text" android:singleLine="true" android:text="Link download: {link}" />
-
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:text="Thumbnail (opsional)" android:textStyle="bold" android:textColor="@color/text" />
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="16dp" android:text="Thumbnail (opsional)" android:textStyle="bold" android:textColor="@color/text" />
             <Button android:id="@+id/thumbButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Pilih Thumbnail" />
             <TextView android:id="@+id/thumbText" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Belum ada thumbnail" android:textSize="12sp" android:textColor="@color/text" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Watermark thumbnail" android:textSize="12sp" android:textColor="@color/text" />
             <Spinner android:id="@+id/watermarkSpinner" android:layout_width="match_parent" android:layout_height="wrap_content" />
 
-            <CheckBox android:id="@+id/autoTagCheck" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Tambah tagar otomatis ke sisa deskripsi" android:textColor="@color/text" />
-
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Template deskripsi" android:textSize="12sp" android:textColor="@color/text" />
+            <EditText android:id="@+id/descTemplateInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Link download: {link}" android:inputType="text" android:singleLine="true" android:text="Link download: {link}" />
             <Spinner android:id="@+id/templateSpinner" android:layout_width="match_parent" android:layout_height="wrap_content" />
             <Button android:id="@+id/saveTemplateButton" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:text="Simpan deskripsi sebagai template" />
 
@@ -85,3 +78,4 @@
         android:layout_height="wrap_content"
         app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>
+EOF

@@ -53,6 +53,7 @@ class DashboardActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.uploadCountText).text = "Upload hari ini: ${UploadSchedule.uploadsToday(prefs)}/${UploadSchedule.slots.size}"
         findViewById<TextView>(R.id.nextSlotText).text = "Slot berikutnya: ${UploadSchedule.nextSlot()}"
         refreshAnalytics()
+        findViewById<com.google.android.material.bottomnavigation.BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_dashboard
     }
 
     private fun refreshAnalytics() {
@@ -119,45 +120,11 @@ class DashboardActivity : AppCompatActivity() {
         }
         row.addView(viewsTv)
 
-        val shortlinkTv = TextView(this).apply {
-            text = "Safelinku: ${v.shortlink ?: "-"}"
-            textSize = 12f
+        val sharePct = if (totalViews > 0) "%.1f".format(views * 100.0 / totalViews) else "-"
+        val pctTv = TextView(this).apply {
+            text = "Bagian tayangan: $sharePct% dari total"
         }
-        row.addView(shortlinkTv)
-
-        val clicks = v.safelinkClicks
-        val sharePct = if (totalViews > 0 && views >= 0) "%.1f".format(views * 100.0 / totalViews) else "-"
-        val ctrText = if (clicks >= 0 && views > 0) "%.1f".format(clicks * 100.0 / views) else "-"
-        val pctText = "Bagian tayangan: $sharePct% dari total  |  CTR klik/tayangan: $ctrText%"
-        val pctTv = TextView(this).apply { text = pctText }
         row.addView(pctTv)
-
-        val clicksTv = TextView(this).apply {
-            text = "Klik Safelinku: ${if (clicks >= 0) clicks else "- (manual)"}"
-        }
-        row.addView(clicksTv)
-
-        val setClicksBtn = Button(this).apply {
-            text = "Set klik"
-            setOnClickListener {
-                val input = EditText(this@DashboardActivity)
-                input.inputType = android.text.InputType.TYPE_CLASS_NUMBER
-                if (clicks >= 0) input.setText(clicks.toString())
-                AlertDialog.Builder(this@DashboardActivity)
-                    .setTitle("Klik Safelinku: ${v.title}")
-                    .setView(input)
-                    .setPositiveButton("Simpan") { _, _ ->
-                        val c = input.text.toString().trim().toLongOrNull()
-                        if (c != null && c >= 0) {
-                            UploadHistory.updateClicks(this@DashboardActivity, v.id, c)
-                            refreshAnalytics()
-                        }
-                    }
-                    .setNegativeButton("Batal", null)
-                    .show()
-            }
-        }
-        row.addView(setClicksBtn)
 
         // divider
         val divider = android.view.View(this).apply {
