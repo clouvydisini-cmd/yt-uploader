@@ -126,7 +126,10 @@ class SettingsActivity : AppCompatActivity() {
     private fun saveToken() = saveSafelinkToken()
 
     private fun requestToken(onToken: (String) -> Unit) {
-        val scopes = listOf(Scope("https://www.googleapis.com/auth/youtube.upload"))
+        val scopes = listOf(
+            Scope("https://www.googleapis.com/auth/youtube.upload"),
+            Scope("https://www.googleapis.com/auth/youtube.readonly")
+        )
         val request = AuthorizationRequest.builder()
             .setRequestedScopes(scopes)
             .build()

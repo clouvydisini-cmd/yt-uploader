@@ -158,6 +158,37 @@ object Uploader {
         }
     }
 
+    /** Ambil jumlah tayangan (viewCount) untuk daftar videoId. Hasil: map videoId -> views. */
+    fun fetchViewCounts(accessToken: String, videoIds: List<String>): Map<String, Long> {
+        val result = mutableMapOf<String, Long>()
+        if (videoIds.isEmpty()) return result
+        val chunks = videoIds.distinct().chunked(50)
+        for (chunk in chunks) {
+            val ids = chunk.joinToString(",")
+            val req = Request.Builder()
+                .url("https://www.googleapis.com/youtube/v3/videos?part=statistics&id=$ids")
+                .header("Authorization", "Bearer $accessToken")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return@use
+                val text = resp.body?.string().orEmpty()
+                try {
+                    val json = org.json.JSONObject(text)
+                    val items = json.optJSONArray("items") ?: return@use
+                    for (i in 0 until items.length()) {
+                        val o = items.getJSONObject(i)
+                        val id = o.optString("id")
+                        val stats = o.optJSONObject("statistics")
+                        val views = stats?.optString("viewCount")?.toLongOrNull() ?: 0L
+                        if (id.isNotEmpty()) result[id] = views
+                    }
+                } catch (_: Exception) {
+                }
+            }
+        }
+        return result
+    }
+
     /** Upload thumbnail untuk video yang sudah diunggah. */
     fun uploadThumbnail(accessToken: String, videoId: String, file: File): Boolean {
         val body = file.asRequestBody("image/*".toMediaTypeOrNull())

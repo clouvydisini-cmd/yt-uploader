@@ -84,6 +84,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             }
 
             UploadSchedule.recordUpload(prefs)
+            UploadHistory.add(ctx, item.title, videoId, shortlink)
             UploadQueue.remove(ctx, item.id)
             notify(ctx, "Upload selesai: ${item.title}")
 

@@ -373,7 +373,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun requestToken(onToken: (String) -> Unit) {
-        val scopes = listOf(Scope("https://www.googleapis.com/auth/youtube.upload"))
+        val scopes = listOf(
+            Scope("https://www.googleapis.com/auth/youtube.upload"),
+            Scope("https://www.googleapis.com/auth/youtube.readonly")
+        )
         val request = AuthorizationRequest.builder()
             .setRequestedScopes(scopes)
             .build()
@@ -534,6 +537,7 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 UploadSchedule.recordUpload(getSharedPreferences("prefs", Context.MODE_PRIVATE))
+                UploadHistory.add(this@MainActivity, title, videoId, shortlink)
                 updateScheduleText()
 
                 progressBar.isIndeterminate = false

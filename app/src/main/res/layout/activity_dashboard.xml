@@ -67,6 +67,38 @@
                 android:textColor="@color/text" />
 
             <TextView
+                android:id="@+id/totalViewsText"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Total tayangan: -"
+                android:textStyle="bold"
+                android:textColor="@color/text" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:text="Tayangan per video (YouTube):"
+                android:textStyle="bold"
+                android:textColor="@color/text" />
+
+            <LinearLayout
+                android:id="@+id/videoListContainer"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:layout_marginTop="8dp" />
+
+            <TextView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:text="Catatan: klik Safelinku tidak bisa diambil otomatis (Safelinku tidak menyediakan API klik). Isi manual lewat tombol 'Set klik'. Persentase = klik/tayangan." 
+                android:textSize="11sp"
+                android:textColor="@color/text" />
+
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="20dp"
