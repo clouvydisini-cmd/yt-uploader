@@ -8,6 +8,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
+import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import org.json.JSONObject
 import java.io.File
@@ -149,9 +150,13 @@ object MediaFireApi {
             }
             val token = root.optString("session_token")
             val time = root.optString("time")
-            val secret = root.optString("secret_key").toLongOrNull() ?: 0L
+            var secret = root.optString("secret_key").toLongOrNull() ?: 0L
             if (token.isEmpty() || time.isEmpty() || secret == 0L) {
                 throw ApiException("MediaFire tidak memberi session token")
+            }
+            // Jika respons login meminta regenerasi kunci, lakukan sekarang.
+            if (root.optString("new_key") == "yes") {
+                secret = (secret * 16807L) % 2147483647L
             }
             return Session(token, time, secret)
         }
@@ -197,15 +202,27 @@ object MediaFireApi {
             pyEncode(k) + "=" + pyEncode(all.getValue(k))
         }
         val sig = md5Hex((session.secretKey % 256).toString() + session.time + uri + "?" + query)
-        val url = BASE + uri + "?" + query + "&signature=" + sig
 
         val hb = Headers.Builder()
         for ((k, v) in headers) hb.addUnsafeNonAscii(k, v)
+
+        // Cocokkan perilaku SDK Python: untuk panggilan tanpa file, kirim parameter di body POST.
+        // Untuk upload file, kirim parameter di query string (body = file).
+        val isFileUpload = body != null
+        val url: String
+        val postBody: RequestBody
+        if (isFileUpload) {
+            url = BASE + uri + "?" + query + "&signature=" + sig
+            postBody = body!!
+        } else {
+            url = BASE + uri
+            postBody = (query + "&signature=" + sig).toRequestBody("application/x-www-form-urlencoded".toMediaType())
+        }
         val req = Request.Builder()
             .url(url)
             .header("User-Agent", UA)
             .headers(hb.build())
-            .post(body ?: FormBody.Builder().build())
+            .post(postBody)
             .build()
         client.newCall(req).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
