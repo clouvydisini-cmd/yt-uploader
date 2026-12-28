@@ -87,7 +87,7 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
-            android:text="Versi & Update"
+            android:text="Versi &amp; Update"
             android:textStyle="bold"
             android:textColor="@color/text" />
 
