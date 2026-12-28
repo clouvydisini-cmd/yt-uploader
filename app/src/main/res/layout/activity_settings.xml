@@ -95,6 +95,37 @@
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
+            android:text="API Addon (MediaFire Bridge)"
+            android:textStyle="bold"
+            android:textColor="@color/text" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="11sp" android:text="URL daftar addon (GET, hasil JSON daftar item). Hanya item dengan source video yang ditampilkan." android:textColor="@color/text" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="URL daftar addon" android:textSize="12sp" android:textColor="@color/text" />
+        <EditText android:id="@+id/addonListUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://.../items" android:inputType="textUri" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="DLC Base URL" android:textSize="12sp" android:textColor="@color/text" />
+        <EditText android:id="@+id/dlcBaseUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://..." android:inputType="textUri" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Stream Base URL" android:textSize="12sp" android:textColor="@color/text" />
+        <EditText android:id="@+id/streamBaseUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://..." android:inputType="textUri" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Stream API Key" android:textSize="12sp" android:textColor="@color/text" />
+        <EditText android:id="@+id/streamApiKeyInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="API key stream" android:inputType="textPassword" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="DLC API Key (opsional)" android:textSize="12sp" android:textColor="@color/text" />
+        <EditText android:id="@+id/dlcApiKeyInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="API key DLC" android:inputType="textPassword" />
+
+        <Button
+            android:id="@+id/addonSaveButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Simpan API Addon" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
             android:text="Versi &amp; Update"
             android:textStyle="bold"
             android:textColor="@color/text" />

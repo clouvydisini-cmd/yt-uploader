@@ -42,6 +42,12 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var getRefreshTokenButton: Button
     private lateinit var refreshTokenInput: EditText
     private lateinit var saveRefreshTokenButton: Button
+    private lateinit var addonListUrlInput: EditText
+    private lateinit var dlcBaseUrlInput: EditText
+    private lateinit var streamBaseUrlInput: EditText
+    private lateinit var streamApiKeyInput: EditText
+    private lateinit var dlcApiKeyInput: EditText
+    private lateinit var addonSaveButton: Button
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
 
@@ -89,6 +95,12 @@ class SettingsActivity : AppCompatActivity() {
         getRefreshTokenButton = findViewById(R.id.getRefreshTokenButton)
         refreshTokenInput = findViewById(R.id.refreshTokenInput)
         saveRefreshTokenButton = findViewById(R.id.saveRefreshTokenButton)
+        addonListUrlInput = findViewById(R.id.addonListUrlInput)
+        dlcBaseUrlInput = findViewById(R.id.dlcBaseUrlInput)
+        streamBaseUrlInput = findViewById(R.id.streamBaseUrlInput)
+        streamApiKeyInput = findViewById(R.id.streamApiKeyInput)
+        dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
+        addonSaveButton = findViewById(R.id.addonSaveButton)
 
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         mfEmailInput.setText(prefs.getString("mf_email", "").orEmpty())
@@ -96,6 +108,11 @@ class SettingsActivity : AppCompatActivity() {
         apiTokenInput.setText(prefs.getString("safelink_api_token", "").orEmpty())
         oauthClientIdInput.setText(prefs.getString("oauth_client_id", "").orEmpty())
         refreshTokenInput.setText(prefs.getString("yt_refresh_token", "").orEmpty())
+        addonListUrlInput.setText(prefs.getString("addon_list_url", "").orEmpty())
+        dlcBaseUrlInput.setText(prefs.getString("addon_dlc_base_url", "").orEmpty())
+        streamBaseUrlInput.setText(prefs.getString("addon_stream_base_url", "").orEmpty())
+        streamApiKeyInput.setText(prefs.getString("addon_stream_api_key", "").orEmpty())
+        dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
         versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
 
         val token = prefs.getString("yt_access_token", "").orEmpty()
@@ -110,6 +127,7 @@ class SettingsActivity : AppCompatActivity() {
         fgServiceButton.setOnClickListener { toggleForegroundService() }
         getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
+        addonSaveButton.setOnClickListener { saveAddonConfig() }
     }
 
     private fun doGoogleLogin() {
@@ -191,6 +209,17 @@ class SettingsActivity : AppCompatActivity() {
             .apply()
         // password not persisted
         Toast.makeText(this, "Akun MediaFire disimpan (password tidak disimpan)", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveAddonConfig() {
+        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+            .putString("addon_list_url", addonListUrlInput.text.toString().trim())
+            .putString("addon_dlc_base_url", dlcBaseUrlInput.text.toString().trim())
+            .putString("addon_stream_base_url", streamBaseUrlInput.text.toString().trim())
+            .putString("addon_stream_api_key", streamApiKeyInput.text.toString().trim())
+            .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
+            .apply()
+        Toast.makeText(this, "API Addon disimpan", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveSafelinkToken() {
