@@ -191,7 +191,9 @@ object Uploader {
 
     /** Upload thumbnail untuk video yang sudah diunggah. */
     fun uploadThumbnail(accessToken: String, videoId: String, file: File): Boolean {
-        val body = file.asRequestBody("image/*".toMediaTypeOrNull())
+        val ext = file.name.substringAfterLast('.', "").lowercase()
+        val mime = if (ext == "jpg" || ext == "jpeg") "image/jpeg" else "image/png"
+        val body = file.asRequestBody(mime.toMediaTypeOrNull())
         val req = Request.Builder()
             .url("https://www.googleapis.com/upload/youtube/v3/thumbnails/set?videoId=$videoId&uploadType=media")
             .header("Authorization", "Bearer $accessToken")

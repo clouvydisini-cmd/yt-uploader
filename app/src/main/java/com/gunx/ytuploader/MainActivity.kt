@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private var mfFileName: String = ""
     private var addonLink: String = ""
     private var addonShortlink: String? = null
+    private var preparedThumbFile: File? = null
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
 
@@ -104,6 +105,7 @@ class MainActivity : AppCompatActivity() {
         registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
             if (uri != null) {
                 thumbUri = uri
+                preparedThumbFile = null
                 thumbText.text = "Thumbnail: ${queryFileName(uri)}"
             }
         }
@@ -471,6 +473,36 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
+        prepareThumbnail {
+            startUploadAfterThumb(videoFile, title)
+        }
+    }
+
+    /** Tampilkan popup crop/watermark 16:9 bila thumbnail dipilih, lalu lanjut. */
+    private fun prepareThumbnail(onReady: () -> Unit) {
+        val tu = thumbUri
+        if (tu == null) {
+            preparedThumbFile = null
+            onReady()
+            return
+        }
+        val bmp = ThumbnailEditor.loadBitmap(this, tu)
+        if (bmp == null) {
+            statusText.text = "Thumbnail tidak bisa dibaca sebagai gambar"
+            return
+        }
+        val wm = getSelectedWatermark()
+        ThumbnailEditor.showPreviewDialog(this, bmp, wm) { file ->
+            if (file == null) {
+                statusText.text = "Dibatalkan."
+                return@showPreviewDialog
+            }
+            preparedThumbFile = file
+            onReady()
+        }
+    }
+
+    private fun startUploadAfterThumb(videoFile: File, title: String) {
         val desc = descInput.text.toString()
         val privacy = privacySpinner.selectedItem.toString()
         val descTemplate = descTemplateInput.text.toString()
@@ -514,34 +546,23 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                val tu = thumbUri
-                if (tu != null) {
+                val tf = preparedThumbFile
+                if (tf != null && tf.exists()) {
                     statusText.text = "Mengunggah thumbnail..."
                     try {
-                        val tmpThumb = File(cacheDir, "thumb_to_upload.png")
                         withContext(Dispatchers.IO) {
-                            contentResolver.openInputStream(tu).use { input ->
-                                if (input != null) tmpThumb.outputStream().use { out -> input.copyTo(out) }
-                            }
+                            Uploader.uploadThumbnail(token, videoId, tf)
                         }
-                        val bmp = BitmapFactory.decodeFile(tmpThumb.absolutePath)
-                        if (bmp == null) {
-                            throw IOException("File thumbnail tidak bisa dibaca sebagai gambar")
-                        }
-                        val wm = getSelectedWatermark()
-                        val finalBmp = if (wm != null) WatermarkManager.apply(bmp, wm) else bmp
-                        val outFile = WatermarkManager.saveBitmap(this@MainActivity, finalBmp, "thumb_final.png")
-                        withContext(Dispatchers.IO) {
-                            Uploader.uploadThumbnail(token, videoId, outFile)
-                        }
-                        tmpThumb.delete()
                         statusText.text = "Thumbnail terpasang."
                     } catch (e: Exception) {
                         statusText.text = "Video selesai, thumbnail gagal: ${e.message.orEmpty()} (channel YT harus terverifikasi untuk thumbnail custom)"
+                    } finally {
+                        tf.delete()
                     }
                 } else {
                     statusText.text = "Tidak ada thumbnail dipilih."
                 }
+                preparedThumbFile = null
 
                 UploadSchedule.recordUpload(getSharedPreferences("prefs", Context.MODE_PRIVATE))
                 UploadHistory.add(this@MainActivity, title, videoId, addonShortlink)
@@ -606,27 +627,29 @@ class MainActivity : AppCompatActivity() {
             statusText.text = "Judul wajib diisi"
             return
         }
-        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        prepareThumbnail {
+            addToQueueAfterThumb(videoFile, title)
+        }
+    }
 
+    private fun addToQueueAfterThumb(videoFile: File, title: String) {
         val desc = descInput.text.toString()
         val privacy = privacySpinner.selectedItem.toString()
         val descTemplate = descTemplateInput.text.toString()
 
         var thumbPath: String? = null
-        val tu = thumbUri
-        if (tu != null) {
+        val tf = preparedThumbFile
+        if (tf != null && tf.exists()) {
             try {
-                val tmpThumb = File(cacheDir, "thumb_queue.png")
-                contentResolver.openInputStream(tu).use { input ->
-                    if (input != null) tmpThumb.outputStream().use { out -> input.copyTo(out) }
-                }
-                thumbPath = UploadQueue.storeThumb(this, tmpThumb)
-                tmpThumb.delete()
+                thumbPath = UploadQueue.storeThumb(this, tf)
             } catch (e: Exception) {
                 statusText.text = "Gagal menyiapkan thumbnail: ${e.message.orEmpty()}"
                 return
+            } finally {
+                tf.delete()
             }
         }
+        preparedThumbFile = null
 
         val ext = videoFile.name.substringAfterLast('.', "mp4")
         val storedVideo = UploadQueue.storeVideo(this, videoFile, ext)
@@ -640,7 +663,7 @@ class MainActivity : AppCompatActivity() {
             addonShortlink = addonShortlink,
             descTemplate = descTemplate,
             thumbPath = thumbPath,
-            watermarkId = getSelectedWatermark()?.id
+            watermarkId = null
         )
         UploadQueue.add(this, item)
         UploadWorker.schedule(this)

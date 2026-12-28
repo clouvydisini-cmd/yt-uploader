@@ -80,20 +80,10 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 try {
                     val f = File(item.thumbPath)
                     if (f.exists()) {
-                        val bmp = BitmapFactory.decodeFile(f.absolutePath)
-                        if (bmp != null) {
-                            val wm = item.watermarkId?.let { id ->
-                                WatermarkManager.load(ctx).firstOrNull { it.id == id }
-                            }
-                            val finalBmp = if (wm != null) WatermarkManager.apply(bmp, wm) else bmp
-                            val outFile = WatermarkManager.saveBitmap(ctx, finalBmp, "worker_thumb.png")
-                            withContext(Dispatchers.IO) {
-                                Uploader.uploadThumbnail(token, videoId, outFile)
-                            }
-                            notify(ctx, "Thumbnail terpasang: ${item.title}")
-                        } else {
-                            notify(ctx, "Thumbnail gagal dibaca: ${item.title}")
+                        withContext(Dispatchers.IO) {
+                            Uploader.uploadThumbnail(token, videoId, f)
                         }
+                        notify(ctx, "Thumbnail terpasang: ${item.title}")
                     }
                 } catch (e: Exception) {
                     notify(ctx, "Thumbnail gagal ${item.title}: ${e.message.orEmpty()}")
