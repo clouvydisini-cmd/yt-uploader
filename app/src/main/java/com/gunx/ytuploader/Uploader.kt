@@ -198,7 +198,11 @@ object Uploader {
             .post(body)
             .build()
         client.newCall(req).execute().use { resp ->
-            return resp.isSuccessful
+            if (!resp.isSuccessful) {
+                val err = resp.body?.string().orEmpty()
+                throw UploadException("Thumbnail gagal (HTTP ${resp.code}): $err")
+            }
+            return true
         }
     }
 }

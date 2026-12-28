@@ -2,6 +2,7 @@ package com.gunx.ytuploader
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
 import android.widget.EditText
@@ -19,6 +20,9 @@ import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.security.MessageDigest
+import java.security.SecureRandom
+import java.util.Base64
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -33,6 +37,11 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var saveTokenButton: Button
     private lateinit var versionInfo: TextView
     private lateinit var checkUpdateButton: Button
+    private lateinit var fgServiceButton: Button
+    private lateinit var oauthClientIdInput: EditText
+    private lateinit var getRefreshTokenButton: Button
+    private lateinit var refreshTokenInput: EditText
+    private lateinit var saveRefreshTokenButton: Button
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
 
@@ -75,11 +84,18 @@ class SettingsActivity : AppCompatActivity() {
         saveTokenButton = findViewById(R.id.saveTokenButton)
         versionInfo = findViewById(R.id.versionInfo)
         checkUpdateButton = findViewById(R.id.checkUpdateButton)
+        fgServiceButton = findViewById(R.id.fgServiceButton)
+        oauthClientIdInput = findViewById(R.id.oauthClientIdInput)
+        getRefreshTokenButton = findViewById(R.id.getRefreshTokenButton)
+        refreshTokenInput = findViewById(R.id.refreshTokenInput)
+        saveRefreshTokenButton = findViewById(R.id.saveRefreshTokenButton)
 
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         mfEmailInput.setText(prefs.getString("mf_email", "").orEmpty())
         mfAppIdInput.setText(prefs.getString("mf_app_id", "42511").orEmpty())
         apiTokenInput.setText(prefs.getString("safelink_api_token", "").orEmpty())
+        oauthClientIdInput.setText(prefs.getString("oauth_client_id", "").orEmpty())
+        refreshTokenInput.setText(prefs.getString("yt_refresh_token", "").orEmpty())
         versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
 
         val token = prefs.getString("yt_access_token", "").orEmpty()
@@ -91,6 +107,9 @@ class SettingsActivity : AppCompatActivity() {
         checkUpdateButton.setOnClickListener {
             lifecycleScope.launch { AutoUpdater.check(this@SettingsActivity) }
         }
+        fgServiceButton.setOnClickListener { toggleForegroundService() }
+        getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
+        saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
     }
 
     private fun doGoogleLogin() {
@@ -105,6 +124,62 @@ class SettingsActivity : AppCompatActivity() {
     private fun saveToken(token: String) {
         getSharedPreferences("prefs", Context.MODE_PRIVATE)
             .edit().putString("yt_access_token", token).putLong("yt_token_time", System.currentTimeMillis()).apply()
+    }
+
+    private fun toggleForegroundService() {
+        val intent = Intent(this, UploadForegroundService::class.java)
+        if (fgServiceButton.text.toString().contains("Nonaktifkan")) {
+            stopService(intent)
+            fgServiceButton.text = "Aktifkan mode 24 jam"
+            Toast.makeText(this, "Mode 24 jam dimatikan", Toast.LENGTH_SHORT).show()
+        } else {
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                startForegroundService(intent)
+            } else {
+                startService(intent)
+            }
+            fgServiceButton.text = "Nonaktifkan mode 24 jam"
+            Toast.makeText(this, "Mode 24 jam aktif", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun startRefreshTokenFlow() {
+        val clientId = oauthClientIdInput.text.toString().trim()
+        if (clientId.isEmpty()) {
+            Toast.makeText(this, "Isi Client ID dulu", Toast.LENGTH_SHORT).show()
+            return
+        }
+        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+            .putString("oauth_client_id", clientId).apply()
+
+        // PKCE
+        val verifierBytes = ByteArray(32)
+        SecureRandom().nextBytes(verifierBytes)
+        val verifier = Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes)
+        val challengeBytes = MessageDigest.getInstance("SHA-256").digest(verifier.toByteArray(Charsets.US_ASCII))
+        val challenge = Base64.getUrlEncoder().withoutPadding().encodeToString(challengeBytes)
+
+        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+            .putString("pkce_verifier", verifier).apply()
+
+        val scope = "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+        val url = "https://accounts.google.com/o/oauth2/v2/auth" +
+            "?client_id=${Uri.encode(clientId)}" +
+            "&redirect_uri=${Uri.encode("com.gunx.ytuploader:/oauth2redirect")}" +
+            "&response_type=code" +
+            "&scope=${Uri.encode(scope)}" +
+            "&code_challenge=${Uri.encode(challenge)}" +
+            "&code_challenge_method=S256" +
+            "&access_type=offline" +
+            "&prompt=consent"
+        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    private fun saveRefreshToken() {
+        val rt = refreshTokenInput.text.toString().trim()
+        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+            .putString("yt_refresh_token", rt).apply()
+        Toast.makeText(this, "Refresh token disimpan", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveMf() {

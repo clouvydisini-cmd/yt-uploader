@@ -57,13 +57,18 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                         shortlink = withContext(Dispatchers.IO) {
                             SafelinkuApi.createShortlink(apiToken, item.addonLink)
                         }
-                    } catch (_: Exception) {
+                    } catch (e: Exception) {
+                        notify(ctx, "Safelinku gagal: ${e.message.orEmpty()}")
                     }
+                } else {
+                    notify(ctx, "Token Safelinku kosong, pakai link MediaFire langsung")
                 }
             }
+            // fallback ke link MediaFire langsung jika shortlink tidak ada
+            val linkForDesc = shortlink ?: item.addonLink.takeIf { it.isNotBlank() }
 
             val keyword = item.title.ifBlank { deriveName(item.videoPath) }
-            val fullDesc = buildDescription(item.desc, shortlink, item.descTemplate, keyword)
+            val fullDesc = buildDescription(item.desc, linkForDesc, item.descTemplate, keyword)
 
             val mime = mimeFor(videoFile.name)
             val videoId = withContext(Dispatchers.IO) {
@@ -85,9 +90,13 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                             withContext(Dispatchers.IO) {
                                 Uploader.uploadThumbnail(token, videoId, outFile)
                             }
+                            notify(ctx, "Thumbnail terpasang: ${item.title}")
+                        } else {
+                            notify(ctx, "Thumbnail gagal dibaca: ${item.title}")
                         }
                     }
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    notify(ctx, "Thumbnail gagal ${item.title}: ${e.message.orEmpty()}")
                 }
             }
 
@@ -109,7 +118,39 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val t = prefs.getString("yt_access_token", "").orEmpty()
         val time = prefs.getLong("yt_token_time", 0L)
         if (t.isNotEmpty() && System.currentTimeMillis() - time < 50L * 60 * 1000) return t
+        // coba refresh via refresh token
+        val rt = prefs.getString("yt_refresh_token", "").orEmpty()
+        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
+        if (rt.isNotEmpty() && clientId.isNotEmpty()) {
+            try {
+                val newToken = refreshAccessToken(clientId, rt)
+                if (newToken != null) {
+                    prefs.edit().putString("yt_access_token", newToken)
+                        .putLong("yt_token_time", System.currentTimeMillis()).apply()
+                    return newToken
+                }
+            } catch (_: Exception) {
+            }
+        }
         return null
+    }
+
+    private fun refreshAccessToken(clientId: String, refreshToken: String): String? {
+        val body = okhttp3.FormBody.Builder()
+            .add("client_id", clientId)
+            .add("refresh_token", refreshToken)
+            .add("grant_type", "refresh_token")
+            .build()
+        val req = okhttp3.Request.Builder()
+            .url("https://oauth2.googleapis.com/token")
+            .post(body)
+            .build()
+        okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val text = resp.body?.string().orEmpty()
+            val json = org.json.JSONObject(text)
+            return json.optString("access_token").takeIf { it.isNotBlank() }
+        }
     }
 
     private fun deriveName(path: String): String =

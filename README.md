@@ -19,7 +19,7 @@ Login Google memakai Google Identity Services (`AuthorizationClient`). Tidak per
    - Buka **Google Auth Platform -> Branding / OAuth consent screen**: isi nama app, email, dan tambahkan scope `.../auth/youtube.upload`.
    - Tambahkan akun Google kamu sebagai **Test user** (kalau app masih mode Testing).
    - Buka **Clients -> Create client -> Android**:
-     - Package name: `com.gunx.ytuploader`
+           - Package name: `com.gunx.ytuploader`
      - SHA-1: jalankan `./gradlew signingReport` di Android Studio, salin SHA-1 dari varian debug (atau dari APK yang dibuild GitHub Actions).
    - Tidak perlu menaruh client ID di kode. Kecocokan dicek dari package + SHA-1.
 

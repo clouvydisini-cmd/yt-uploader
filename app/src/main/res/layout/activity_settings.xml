@@ -113,5 +113,56 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:text="Cek Update" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Jalan 24 Jam (jadwal upload)"
+            android:textStyle="bold"
+            android:textColor="@color/text" />
+
+        <TextView
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:textSize="11sp"
+            android:text="Aktifkan agar app tetap berjalan untuk upload terjadwal. Catatan: token YouTube berlaku ~1 jam; untuk upload yang benar-benar otomatis tanpa buka app, perlu refresh token (setup tambahan)."
+            android:textColor="@color/text" />
+
+        <Button
+            android:id="@+id/fgServiceButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Aktifkan mode 24 jam" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="16dp"
+            android:text="Refresh token (untuk upload 24 jam otomatis)"
+            android:textStyle="bold"
+            android:textColor="@color/text" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="11sp" android:text="Client ID (Web application) dari Google Cloud" android:textColor="@color/text" />
+        <EditText android:id="@+id/oauthClientIdInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="xxxx.apps.googleusercontent.com" />
+
+        <Button
+            android:id="@+id/getRefreshTokenButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Dapatkan refresh token (buka browser)" />
+
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="11sp" android:text="Refresh token (otomatis tersimpan setelah flow)" android:textColor="@color/text" />
+        <EditText android:id="@+id/refreshTokenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="refresh token" android:inputType="textPassword" />
+
+        <Button
+            android:id="@+id/saveRefreshTokenButton"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Simpan refresh token" />
     </LinearLayout>
 </ScrollView>

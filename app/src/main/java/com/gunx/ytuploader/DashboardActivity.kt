@@ -100,6 +100,28 @@ class DashboardActivity : AppCompatActivity() {
         val t = prefs.getString("yt_access_token", "").orEmpty()
         val time = prefs.getLong("yt_token_time", 0L)
         if (t.isNotEmpty() && System.currentTimeMillis() - time < 50L * 60 * 1000) return t
+        val rt = prefs.getString("yt_refresh_token", "").orEmpty()
+        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
+        if (rt.isNotEmpty() && clientId.isNotEmpty()) {
+            try {
+                val body = okhttp3.FormBody.Builder()
+                    .add("client_id", clientId)
+                    .add("refresh_token", rt)
+                    .add("grant_type", "refresh_token").build()
+                val req = okhttp3.Request.Builder().url("https://oauth2.googleapis.com/token").post(body).build()
+                okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val json = org.json.JSONObject(resp.body?.string().orEmpty())
+                        val nt = json.optString("access_token")
+                        if (nt.isNotBlank()) {
+                            prefs.edit().putString("yt_access_token", nt).putLong("yt_token_time", System.currentTimeMillis()).apply()
+                            return nt
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
         return null
     }
 

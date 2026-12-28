@@ -237,6 +237,28 @@ class MainActivity : AppCompatActivity() {
         val t = prefs.getString("yt_access_token", "").orEmpty()
         val time = prefs.getLong("yt_token_time", 0L)
         if (t.isNotEmpty() && System.currentTimeMillis() - time < 50L * 60 * 1000) return t
+        val rt = prefs.getString("yt_refresh_token", "").orEmpty()
+        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
+        if (rt.isNotEmpty() && clientId.isNotEmpty()) {
+            try {
+                val body = okhttp3.FormBody.Builder()
+                    .add("client_id", clientId)
+                    .add("refresh_token", rt)
+                    .add("grant_type", "refresh_token").build()
+                val req = okhttp3.Request.Builder().url("https://oauth2.googleapis.com/token").post(body).build()
+                okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
+                    if (resp.isSuccessful) {
+                        val json = org.json.JSONObject(resp.body?.string().orEmpty())
+                        val nt = json.optString("access_token")
+                        if (nt.isNotBlank()) {
+                            prefs.edit().putString("yt_access_token", nt).putLong("yt_token_time", System.currentTimeMillis()).apply()
+                            return nt
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+            }
+        }
         return null
     }
 
@@ -478,7 +500,8 @@ class MainActivity : AppCompatActivity() {
         lifecycleScope.launch {
             try {
                 val keyword = title.ifBlank { videoFileName }
-                val fullDesc = buildDescription(desc, addonShortlink, descTemplate, keyword)
+                val linkForDesc = addonShortlink ?: addonLink.takeIf { it.isNotBlank() }
+                val fullDesc = buildDescription(desc, linkForDesc, descTemplate, keyword)
 
                 statusText.text = "Mengunggah video..."
                 progressBar.isIndeterminate = true
@@ -502,18 +525,22 @@ class MainActivity : AppCompatActivity() {
                             }
                         }
                         val bmp = BitmapFactory.decodeFile(tmpThumb.absolutePath)
-                        if (bmp != null) {
-                            val wm = getSelectedWatermark()
-                            val finalBmp = if (wm != null) WatermarkManager.apply(bmp, wm) else bmp
-                            val outFile = WatermarkManager.saveBitmap(this@MainActivity, finalBmp, "thumb_final.png")
-                            withContext(Dispatchers.IO) {
-                                Uploader.uploadThumbnail(token, videoId, outFile)
-                            }
+                        if (bmp == null) {
+                            throw IOException("File thumbnail tidak bisa dibaca sebagai gambar")
+                        }
+                        val wm = getSelectedWatermark()
+                        val finalBmp = if (wm != null) WatermarkManager.apply(bmp, wm) else bmp
+                        val outFile = WatermarkManager.saveBitmap(this@MainActivity, finalBmp, "thumb_final.png")
+                        withContext(Dispatchers.IO) {
+                            Uploader.uploadThumbnail(token, videoId, outFile)
                         }
                         tmpThumb.delete()
+                        statusText.text = "Thumbnail terpasang."
                     } catch (e: Exception) {
-                        statusText.text = "Video selesai, thumbnail gagal: ${e.message.orEmpty()}"
+                        statusText.text = "Video selesai, thumbnail gagal: ${e.message.orEmpty()} (channel YT harus terverifikasi untuk thumbnail custom)"
                     }
+                } else {
+                    statusText.text = "Tidak ada thumbnail dipilih."
                 }
 
                 UploadSchedule.recordUpload(getSharedPreferences("prefs", Context.MODE_PRIVATE))
@@ -523,7 +550,8 @@ class MainActivity : AppCompatActivity() {
                 progressBar.isIndeterminate = false
                 progressBar.progress = 100
                 progressText.text = "100%"
-                statusText.text = "Selesai: https://youtu.be/$videoId"
+                val linkNote = if (linkForDesc != null) " (link download masuk deskripsi)" else " (tidak ada link download di deskripsi)"
+                statusText.text = "Selesai: https://youtu.be/$videoId$linkNote"
             } catch (e: Exception) {
                 statusText.text = "Gagal: ${e.message.orEmpty()}"
             } finally {
