@@ -7,7 +7,6 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.widget.Button
-import android.widget.EditText
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.SeekBar
@@ -16,6 +15,7 @@ import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.setPadding
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import java.io.File
 
 class WatermarkActivity : AppCompatActivity() {
@@ -37,8 +37,13 @@ class WatermarkActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_watermark)
+
+        val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+
         findViewById<Button>(R.id.addWmButton).setOnClickListener { pickLauncher.launch(arrayOf("image/*")) }
         refresh()
+        setupBottomNav(R.id.nav_watermark)
     }
 
     private fun refresh() {
@@ -104,7 +109,7 @@ class WatermarkActivity : AppCompatActivity() {
         seek("Posisi Y", w.yPct, 100) { w.yPct = it }
         seek("Transparansi", w.opacity, 100) { w.opacity = it.coerceAtLeast(0.1f) }
 
-        val nameEdit = EditText(this).apply { setText(w.name) }
+        val nameEdit = android.widget.EditText(this).apply { setText(w.name) }
         layout.addView(TextView(this).apply { text = "Nama" })
         layout.addView(nameEdit)
 
@@ -118,5 +123,36 @@ class WatermarkActivity : AppCompatActivity() {
             }
             .setNegativeButton("Batal", null)
             .show()
+    }
+
+    private fun setupBottomNav(current: Int) {
+        val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        nav.selectedItemId = current
+        nav.setOnItemSelectedListener { item ->
+            if (item.itemId == current) return@setOnItemSelectedListener true
+            val intent = when (item.itemId) {
+                R.id.nav_dashboard -> Intent(this, DashboardActivity::class.java)
+                R.id.nav_upload -> Intent(this, MainActivity::class.java)
+                R.id.nav_watermark -> Intent(this, WatermarkActivity::class.java)
+                R.id.nav_description -> Intent(this, DescriptionActivity::class.java)
+                else -> null
+            } ?: return@setOnItemSelectedListener false
+            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            startActivity(intent)
+            true
+        }
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menuInflater.inflate(R.menu.top_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == R.id.action_settings) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 }

@@ -23,6 +23,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -41,21 +42,15 @@ class MainActivity : AppCompatActivity() {
     private lateinit var progressBar: ProgressBar
     private lateinit var progressText: TextView
     private lateinit var safelinkCheck: CheckBox
-    private lateinit var apiTokenInput: EditText
     private lateinit var downloadUrlInput: EditText
     private lateinit var descTemplateInput: EditText
     private lateinit var scheduleText: TextView
-    private lateinit var mfEmailInput: EditText
-    private lateinit var mfPasswordInput: EditText
-    private lateinit var mfAppIdInput: EditText
+
     private lateinit var mfPickButton: Button
     private lateinit var mfUploadButton: Button
     private lateinit var mfFileText: TextView
     private lateinit var mfResultText: TextView
 
-    private lateinit var loginButton: Button
-    private lateinit var watermarkButton: Button
-    private lateinit var hashtagButton: Button
     private lateinit var thumbButton: Button
     private lateinit var thumbText: TextView
     private lateinit var watermarkSpinner: Spinner
@@ -113,6 +108,9 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_main)
 
+        val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+
         statusText = findViewById(R.id.statusText)
         linkInput = findViewById(R.id.linkInput)
         titleInput = findViewById(R.id.titleInput)
@@ -122,21 +120,15 @@ class MainActivity : AppCompatActivity() {
         progressBar = findViewById(R.id.progressBar)
         progressText = findViewById(R.id.progressText)
         safelinkCheck = findViewById(R.id.safelinkCheck)
-        apiTokenInput = findViewById(R.id.apiTokenInput)
         downloadUrlInput = findViewById(R.id.downloadUrlInput)
         descTemplateInput = findViewById(R.id.descTemplateInput)
         scheduleText = findViewById(R.id.scheduleText)
-        mfEmailInput = findViewById(R.id.mfEmailInput)
-        mfPasswordInput = findViewById(R.id.mfPasswordInput)
-        mfAppIdInput = findViewById(R.id.mfAppIdInput)
+
         mfPickButton = findViewById(R.id.mfPickButton)
         mfUploadButton = findViewById(R.id.mfUploadButton)
         mfFileText = findViewById(R.id.mfFileText)
         mfResultText = findViewById(R.id.mfResultText)
 
-        loginButton = findViewById(R.id.loginButton)
-        watermarkButton = findViewById(R.id.watermarkButton)
-        hashtagButton = findViewById(R.id.hashtagButton)
         thumbButton = findViewById(R.id.thumbButton)
         thumbText = findViewById(R.id.thumbText)
         watermarkSpinner = findViewById(R.id.watermarkSpinner)
@@ -150,22 +142,10 @@ class MainActivity : AppCompatActivity() {
             listOf("unlisted", "private", "public")
         )
 
-        apiTokenInput.setText(
-            getSharedPreferences("prefs", Context.MODE_PRIVATE)
-                .getString("safelink_api_token", "").orEmpty()
-        )
-
-        val savedPrefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        mfEmailInput.setText(savedPrefs.getString("mf_email", "").orEmpty())
-        mfAppIdInput.setText(savedPrefs.getString("mf_app_id", "42511").orEmpty())
-
-        uploadButton.setOnClickListener { startUpload() }
         mfPickButton.setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         mfUploadButton.setOnClickListener { startMediaFireUpload() }
-        loginButton.setOnClickListener { doGoogleLogin() }
-        watermarkButton.setOnClickListener { startActivity(Intent(this, WatermarkActivity::class.java)) }
-        hashtagButton.setOnClickListener { startActivity(Intent(this, HashtagActivity::class.java)) }
         thumbButton.setOnClickListener { thumbPicker.launch(arrayOf("image/*")) }
+        uploadButton.setOnClickListener { startUpload() }
         saveTemplateButton.setOnClickListener { saveTemplate() }
 
         templateSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
@@ -182,8 +162,7 @@ class MainActivity : AppCompatActivity() {
         refreshWatermarkSpinner()
         refreshTemplateSpinner()
         updateScheduleText()
-
-        lifecycleScope.launch { AutoUpdater.check(this@MainActivity) }
+        setupBottomNav(R.id.nav_upload)
     }
 
     override fun onResume() {
@@ -214,16 +193,6 @@ class MainActivity : AppCompatActivity() {
     private fun safeName(name: String): String {
         val n = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
         return if (n.isBlank()) "file_upload" else n.take(120)
-    }
-
-    private fun doGoogleLogin() {
-        setBusy(true)
-        statusText.text = "Meminta izin upload ke YouTube..."
-        requestToken { token ->
-            saveToken(token)
-            statusText.text = "Login Google berhasil."
-            setBusy(false)
-        }
     }
 
     private fun getStoredToken(): String? {
@@ -286,26 +255,46 @@ class MainActivity : AppCompatActivity() {
         return if (idx < list.size) list[idx] else null
     }
 
-    /** Upload file yang dipilih ke MediaFire, lalu buat shortlink Safelinku kalau token ada. */
     private fun startMediaFireUpload() {
-        val email = mfEmailInput.text.toString().trim()
-        val password = mfPasswordInput.text.toString()
-        val appId = mfAppIdInput.text.toString().trim().ifEmpty { "42511" }
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val email = prefs.getString("mf_email", "").orEmpty()
+        val password = mfPasswordInputNotAvailable()
+        val appId = prefs.getString("mf_app_id", "42511").orEmpty()
         val uri = mfUri
         if (uri == null) {
             statusText.text = "Pilih file dulu"
             return
         }
-        if (email.isEmpty() || password.isEmpty()) {
-            statusText.text = "Email dan password MediaFire wajib diisi"
+        if (email.isEmpty()) {
+            statusText.text = "Atur akun MediaFire di Pengaturan dulu"
             return
         }
+        // password not persisted; ask via dialog
+        // For simplicity, require password input here is not available, so prompt user to use settings? 
+        // We'll keep a temporary password field by reading from a dialog.
+        promptPasswordAndUpload(email, appId, uri)
+    }
 
-        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        val token = apiTokenInput.text.toString().trim()
-        if (token.isNotEmpty()) prefs.edit().putString("safelink_api_token", token).apply()
-        prefs.edit().putString("mf_email", email).putString("mf_app_id", appId).apply()
+    private fun mfPasswordInputNotAvailable(): String = ""
 
+    private fun promptPasswordAndUpload(email: String, appId: String, uri: Uri) {
+        val input = EditText(this).apply { hint = "Password MediaFire"; inputType = android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD }
+        android.app.AlertDialog.Builder(this)
+            .setTitle("Password MediaFire")
+            .setView(input)
+            .setPositiveButton("Upload") { _, _ ->
+                val password = input.text.toString()
+                if (password.isEmpty()) {
+                    statusText.text = "Password wajib diisi"
+                    return@setPositiveButton
+                }
+                doMediaFireUpload(email, password, appId, uri)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun doMediaFireUpload(email: String, password: String, appId: String, uri: Uri) {
         val name = mfFileName.ifEmpty { "file_upload" }
         setMfBusy(true)
         statusText.text = "Menyiapkan file MediaFire..."
@@ -331,7 +320,8 @@ class MainActivity : AppCompatActivity() {
                 downloadUrlInput.setText(link)
                 var shortlink: String? = null
                 var shortlinkError = ""
-                if (token.isNotEmpty()) {
+                val token = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("safelink_api_token", "").orEmpty()
+                if (token.isNotEmpty() && safelinkCheck.isChecked) {
                     statusText.text = "Membuat shortlink Safelinku..."
                     try {
                         shortlink = withContext(Dispatchers.IO) {
@@ -344,7 +334,7 @@ class MainActivity : AppCompatActivity() {
 
                 val out = StringBuilder("MediaFire: ").append(link)
                 if (shortlink != null) out.append("\nSafelinku: ").append(shortlink)
-                if (token.isNotEmpty() && shortlink == null) {
+                if (token.isNotEmpty() && shortlink == null && safelinkCheck.isChecked) {
                     out.append("\nSafelinku gagal: ").append(shortlinkError)
                 }
                 mfResultText.text = out.toString()
@@ -367,7 +357,6 @@ class MainActivity : AppCompatActivity() {
         mfUploadButton.isEnabled = !busy
     }
 
-    /** Minta izin YouTube. Kalau izin sudah ada, token langsung didapat tanpa layar tambahan. */
     private fun requestToken(onToken: (String) -> Unit) {
         val scopes = listOf(Scope("https://www.googleapis.com/auth/youtube.upload"))
         val request = AuthorizationRequest.builder()
@@ -428,13 +417,13 @@ class MainActivity : AppCompatActivity() {
         val privacy = privacySpinner.selectedItem.toString()
         val safelinkOn = safelinkCheck.isChecked
         val descTemplate = descTemplateInput.text.toString()
-        val apiToken = apiTokenInput.text.toString().trim()
+        val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
         val downloadUrl = downloadUrlInput.text.toString().trim()
         val autoTag = autoTagCheck.isChecked
 
         if (safelinkOn) {
             if (apiToken.isEmpty()) {
-                statusText.text = "Token API Safelinku wajib diisi"
+                statusText.text = "Token API Safelinku wajib diisi di Pengaturan"
                 return
             }
             if (!downloadUrl.startsWith("http://") && !downloadUrl.startsWith("https://")) {
@@ -483,7 +472,8 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                val fullDesc = buildDescription(desc, shortlink, descTemplate, autoTag, title)
+                val keyword = title.ifBlank { deriveName(link) }
+                val fullDesc = buildDescription(desc, shortlink, descTemplate, autoTag, keyword)
 
                 statusText.text = "Mengunduh video..."
                 progressBar.isIndeterminate = true
@@ -503,7 +493,6 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
 
-                // Upload thumbnail jika dipilih
                 val tu = thumbUri
                 if (tu != null) {
                     statusText.text = "Mengunggah thumbnail..."
@@ -550,8 +539,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Gabungkan deskripsi dengan baris link Safelinku. {link} diganti shortlink. */
-    private fun buildDescription(desc: String, shortlink: String?, template: String, autoTag: Boolean, title: String): String {
+    private fun deriveName(link: String): String {
+        return link.substringAfterLast('/').substringBefore('?').substringBeforeLast('.')
+            .replace(Regex("[^A-Za-z0-9 _-]"), " ").trim()
+    }
+
+    private fun buildDescription(desc: String, shortlink: String?, template: String, autoTag: Boolean, keyword: String): String {
         var base = desc
         if (shortlink != null) {
             val t = template.ifBlank { "Link download: {link}" }
@@ -559,7 +552,7 @@ class MainActivity : AppCompatActivity() {
             base = if (base.isBlank()) line else base.trimEnd() + "\n\n" + line
         }
         if (autoTag) {
-            base = HashtagGenerator.fillDescription(base, title)
+            base = HashtagGenerator.fillDescription(base, keyword)
         }
         return base
     }
@@ -583,12 +576,41 @@ class MainActivity : AppCompatActivity() {
         descInput.isEnabled = !busy
         privacySpinner.isEnabled = !busy
         safelinkCheck.isEnabled = !busy
-        apiTokenInput.isEnabled = !busy
         downloadUrlInput.isEnabled = !busy
         descTemplateInput.isEnabled = !busy
         mfPickButton.isEnabled = !busy
         mfUploadButton.isEnabled = !busy
-        loginButton.isEnabled = !busy
         thumbButton.isEnabled = !busy
+    }
+
+    private fun setupBottomNav(current: Int) {
+        val nav = findViewById<BottomNavigationView>(R.id.bottomNav)
+        nav.selectedItemId = current
+        nav.setOnItemSelectedListener { item ->
+            if (item.itemId == current) return@setOnItemSelectedListener true
+            val intent = when (item.itemId) {
+                R.id.nav_dashboard -> Intent(this, DashboardActivity::class.java)
+                R.id.nav_upload -> Intent(this, MainActivity::class.java)
+                R.id.nav_watermark -> Intent(this, WatermarkActivity::class.java)
+                R.id.nav_description -> Intent(this, DescriptionActivity::class.java)
+                else -> null
+            } ?: return@setOnItemSelectedListener false
+            intent.addFlags(Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+            startActivity(intent)
+            true
+        }
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        menuInflater.inflate(R.menu.top_menu, menu)
+        return true
+    }
+
+    override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
+        if (item.itemId == R.id.action_settings) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            return true
+        }
+        return super.onOptionsItemSelected(item)
     }
 }

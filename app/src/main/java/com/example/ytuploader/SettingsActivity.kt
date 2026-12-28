@@ -1,0 +1,164 @@
+package com.example.ytuploader
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.widget.Button
+import android.widget.EditText
+import android.widget.TextView
+import android.widget.Toast
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.google.android.gms.auth.api.identity.AuthorizationRequest
+import com.google.android.gms.auth.api.identity.AuthorizationResult
+import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class SettingsActivity : AppCompatActivity() {
+
+    private lateinit var loginButton: Button
+    private lateinit var loginStatus: TextView
+    private lateinit var mfEmailInput: EditText
+    private lateinit var mfPasswordInput: EditText
+    private lateinit var mfAppIdInput: EditText
+    private lateinit var mfSaveButton: Button
+    private lateinit var apiTokenInput: EditText
+    private lateinit var saveTokenButton: Button
+    private lateinit var versionInfo: TextView
+    private lateinit var checkUpdateButton: Button
+
+    private var pendingTokenCallback: ((String) -> Unit)? = null
+
+    private val authorizationLauncher =
+        registerForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) { result ->
+            try {
+                val authResult: AuthorizationResult = Identity.getAuthorizationClient(this)
+                    .getAuthorizationResultFromIntent(result.data)
+                val token = authResult.accessToken
+                if (token == null) {
+                    loginStatus.text = "Login gagal: token kosong"
+                    pendingTokenCallback = null
+                    return@registerForActivityResult
+                }
+                val callback = pendingTokenCallback
+                pendingTokenCallback = null
+                callback?.invoke(token)
+            } catch (e: ApiException) {
+                pendingTokenCallback = null
+                loginStatus.text = "Login gagal: ${e.message}"
+            }
+        }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_settings)
+
+        val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
+        setSupportActionBar(toolbar)
+
+        loginButton = findViewById(R.id.loginButton)
+        loginStatus = findViewById(R.id.loginStatus)
+        mfEmailInput = findViewById(R.id.mfEmailInput)
+        mfPasswordInput = findViewById(R.id.mfPasswordInput)
+        mfAppIdInput = findViewById(R.id.mfAppIdInput)
+        mfSaveButton = findViewById(R.id.mfSaveButton)
+        apiTokenInput = findViewById(R.id.apiTokenInput)
+        saveTokenButton = findViewById(R.id.saveTokenButton)
+        versionInfo = findViewById(R.id.versionInfo)
+        checkUpdateButton = findViewById(R.id.checkUpdateButton)
+
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        mfEmailInput.setText(prefs.getString("mf_email", "").orEmpty())
+        mfAppIdInput.setText(prefs.getString("mf_app_id", "42511").orEmpty())
+        apiTokenInput.setText(prefs.getString("safelink_api_token", "").orEmpty())
+        versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
+
+        val token = prefs.getString("yt_access_token", "").orEmpty()
+        loginStatus.text = if (token.isNotEmpty()) "Sudah login (token tersimpan)" else "Belum login"
+
+        loginButton.setOnClickListener { doGoogleLogin() }
+        mfSaveButton.setOnClickListener { saveMf() }
+        saveTokenButton.setOnClickListener { saveToken() }
+        checkUpdateButton.setOnClickListener {
+            lifecycleScope.launch { AutoUpdater.check(this@SettingsActivity) }
+        }
+    }
+
+    private fun doGoogleLogin() {
+        loginStatus.text = "Meminta izin upload ke YouTube..."
+        requestToken { token ->
+            saveToken(token)
+            loginStatus.text = "Login Google berhasil."
+            Toast.makeText(this, "Login berhasil", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun saveToken(token: String) {
+        getSharedPreferences("prefs", Context.MODE_PRIVATE)
+            .edit().putString("yt_access_token", token).putLong("yt_token_time", System.currentTimeMillis()).apply()
+    }
+
+    private fun saveMf() {
+        val email = mfEmailInput.text.toString().trim()
+        val appId = mfAppIdInput.text.toString().trim().ifEmpty { "42511" }
+        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+            .putString("mf_email", email)
+            .putString("mf_app_id", appId)
+            .apply()
+        // password not persisted
+        Toast.makeText(this, "Akun MediaFire disimpan (password tidak disimpan)", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveSafelinkToken() {
+        val token = apiTokenInput.text.toString().trim()
+        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+            .putString("safelink_api_token", token).apply()
+        Toast.makeText(this, "Token Safelinku disimpan", Toast.LENGTH_SHORT).show()
+    }
+
+    // alias
+    private fun saveToken() = saveSafelinkToken()
+
+    private fun requestToken(onToken: (String) -> Unit) {
+        val scopes = listOf(Scope("https://www.googleapis.com/auth/youtube.upload"))
+        val request = AuthorizationRequest.builder()
+            .setRequestedScopes(scopes)
+            .build()
+
+        Identity.getAuthorizationClient(this).authorize(request)
+            .addOnSuccessListener { result ->
+                if (result.hasResolution()) {
+                    pendingTokenCallback = onToken
+                    val pendingIntent = result.pendingIntent
+                    if (pendingIntent == null) {
+                        pendingTokenCallback = null
+                        loginStatus.text = "Login gagal: tidak ada layar izin"
+                    } else {
+                        authorizationLauncher.launch(
+                            IntentSenderRequest.Builder(pendingIntent.intentSender).build()
+                        )
+                    }
+                } else {
+                    val token = result.accessToken
+                    if (token == null) {
+                        loginStatus.text = "Login gagal: token kosong"
+                    } else {
+                        onToken(token)
+                    }
+                }
+            }
+            .addOnFailureListener { e ->
+                loginStatus.text = "Login gagal: ${e.message}"
+            }
+    }
+
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
+        return true
+    }
+}
