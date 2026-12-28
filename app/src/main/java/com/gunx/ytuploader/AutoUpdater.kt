@@ -170,4 +170,3 @@ object AutoUpdater {
         activity.startActivity(intent)
     }
 }
-}
