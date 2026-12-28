@@ -100,6 +100,7 @@ object AutoUpdater {
         val progressDialog = ProgressDialog(activity).apply {
             setTitle("Mengunduh update")
             setMessage("Mohon tunggu...")
+            setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
             isIndeterminate = false
             max = 100
             setCancelable(false)
