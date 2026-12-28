@@ -47,6 +47,7 @@ jobs:
           name: YT Uploader build ${{ github.run_number }}
           body: APK debug dari commit ${{ github.sha }}.
           files: yt-uploader-debug.apk
+          make_latest: true
 
       - name: Save build log on failure
         if: failure()
@@ -56,3 +57,5 @@ jobs:
           name: Build log ${{ github.run_number }}
           body: Log build yang gagal.
           files: build.log
+          prerelease: true
+          make_latest: false

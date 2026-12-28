@@ -99,7 +99,7 @@
             android:textStyle="bold"
             android:textColor="@color/text" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="11sp" android:text="URL daftar addon (GET, hasil JSON daftar item). Hanya item dengan source video yang ditampilkan." android:textColor="@color/text" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="11sp" android:text="URL daftar addon (GET, hasil JSON daftar item). Hanya kategori addon/resourcepack/worldpack yang tersedia dan punya source video yang ditampilkan." android:textColor="@color/text" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="URL daftar addon" android:textSize="12sp" android:textColor="@color/text" />
         <EditText android:id="@+id/addonListUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://.../items" android:inputType="textUri" />
 

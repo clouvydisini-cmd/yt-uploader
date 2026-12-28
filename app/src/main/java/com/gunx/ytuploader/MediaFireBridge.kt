@@ -4,6 +4,7 @@ import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -29,12 +30,18 @@ data class AddonItem(
     val title: String,
     val description: String,
     val videoUrl: String,
-    val thumbnailUrl: String?
+    val thumbnailUrl: String?,
+    val category: String,
+    val packageUrl: String? = null,
+    val packageVariant: String? = null,
+    val packageExt: String = "bin",
+    val packageFileName: String = ""
 )
 
 /**
- * Port dari modul mediafire_bridge_kotlin: ambil daftar item, unduh video MP4 lewat stream job,
- * dan unduh thumbnail. Hanya item yang punya source video yang ditampilkan.
+ * Port dari modul mediafire_bridge_kotlin: ambil daftar item, saring kategori
+ * (addon / resourcepack / worldpack) + status tersedia + punya source video,
+ * lalu unduh file paket utama (DLC), thumbnail, dan video MP4.
  */
 object MediaFireBridge {
 
@@ -43,6 +50,30 @@ object MediaFireBridge {
         .readTimeout(300, TimeUnit.SECONDS)
         .writeTimeout(120, TimeUnit.SECONDS)
         .build()
+
+    private val allowedCategories = mapOf(
+        "addon" to "addon",
+        "addons" to "addon",
+        "resourcepack" to "resourcepack",
+        "resourcepacks" to "resourcepack",
+        "worldpack" to "worldpack",
+        "worldpacks" to "worldpack"
+    )
+
+    private val categoryKeys = listOf(
+        "category", "categoryName", "categorySlug", "categories",
+        "type", "kind", "contentType", "itemType", "tags", "tag", "group", "section"
+    )
+
+    private val blockedStatuses = setOf(
+        "unavailable", "inactive", "disabled", "hidden", "draft", "deleted", "removed",
+        "archived", "comingsoon", "pending", "processing", "rejected", "banned", "suspended",
+        "soldout", "outofstock", "notavailable", "unreleased", "blocked", "queued",
+        "failed", "error", "private", "trash", "trashed", "expired", "offline", "closed"
+    )
+
+    private val trueBooleans = setOf("true", "1", "yes", "ya", "y", "on", "active", "available", "enabled")
+    private val falseBooleans = setOf("false", "0", "no", "tidak", "n", "off", "inactive", "unavailable", "disabled")
 
     fun config(ctx: Context): BridgeConfig {
         val p = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -55,7 +86,7 @@ object MediaFireBridge {
         )
     }
 
-    /** Ambil daftar addon/skinpack, saring hanya yang punya source video. */
+    /** Ambil daftar addon/resourcepack/worldpack yang tersedia dan punya source video. */
     suspend fun fetchAddons(ctx: Context): List<AddonItem> = withContext(Dispatchers.IO) {
         val cfg = config(ctx)
         require(cfg.listUrl.isNotBlank()) { "URL daftar addon belum diisi di Pengaturan" }
@@ -69,6 +100,35 @@ object MediaFireBridge {
             val root: Any = if (raw.trimStart().startsWith("[")) JSONArray(raw) else JSONObject(raw)
             extractItems(root).mapNotNull { parseItem(it) }
         }
+    }
+
+    /** Unduh file paket utama dari endpoint DLC (atau URL paket langsung). */
+    suspend fun downloadPackage(
+        ctx: Context,
+        item: AddonItem,
+        dest: File,
+        onProgress: (String) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        val cfg = config(ctx)
+        dest.parentFile?.mkdirs()
+        val direct = item.packageUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        val url = if (direct != null) {
+            direct
+        } else {
+            require(cfg.dlcBaseUrl.isNotBlank()) { "DLC Base URL belum diisi di Pengaturan" }
+            val builder = "${cfg.dlcBaseUrl.trimEnd('/')}/dlc".toHttpUrlOrNull()?.newBuilder()
+                ?: error("DLC Base URL tidak valid")
+            builder.addPathSegment(item.id)
+            builder.addPathSegment("download")
+            item.packageVariant?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("variant", it) }
+            builder.build().toString()
+        }
+        val auth = cfg.dlcApiKey.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+        onProgress("Mengunduh file paket ${item.packageFileName}...")
+        downloadToFile(url, dest, auth) { loaded, total ->
+            if (total > 0) onProgress("Mengunduh paket ${loaded * 100 / total}%")
+        }
+        dest
     }
 
     /** Unduh video MP4 lewat stream job (submit + poll + download). */
@@ -208,10 +268,9 @@ object MediaFireBridge {
 
     private fun parseItem(obj: JSONObject): AddonItem? {
         val data = obj.optJSONObject("data") ?: obj
-        val available = data.optBoolean("available", true) && obj.optBoolean("available", true)
-        if (!available) return null
-        if (obj.has("hasVideo") && !obj.optBoolean("hasVideo", true)) return null
-        if (data.has("hasVideo") && !data.optBoolean("hasVideo", true)) return null
+        if (!isItemAvailable(obj, data)) return null
+
+        val category = parseCategory(obj, data) ?: return null
 
         val videoUrl = firstNonBlank(
             data.optString("videoUrl"),
@@ -229,7 +288,8 @@ object MediaFireBridge {
             obj.optString("itemId"),
             obj.optString("uuid"),
             data.optString("id"),
-            data.optString("itemId")
+            data.optString("itemId"),
+            data.optString("uuid")
         ) ?: videoUrl.hashCode().toString()
 
         val titleMap = data.optJSONObject("titleMap") ?: obj.optJSONObject("titleMap")
@@ -252,13 +312,219 @@ object MediaFireBridge {
             imagesFirst
         )
 
+        // File paket utama: URL langsung bila ada, atau lewat endpoint DLC + variant.
+        val packageUrl = firstNonBlank(
+            data.optString("packageUrl"),
+            data.optString("packageDownloadUrl"),
+            data.optString("packageFileUrl"),
+            data.optString("mainFileUrl"),
+            data.optString("dlcUrl"),
+            data.optString("downloadUrl"),
+            obj.optString("packageUrl"),
+            obj.optString("packageDownloadUrl"),
+            obj.optString("packageFileUrl"),
+            obj.optString("mainFileUrl"),
+            obj.optString("dlcUrl"),
+            obj.optString("downloadUrl")
+        )
+        val variants = extractDownloadVariants(data, obj)
+        val explicitVariant = firstNonBlank(
+            data.optString("variant"),
+            data.optString("defaultVariant"),
+            data.optString("selectedVariant"),
+            data.optString("packageVariant"),
+            obj.optString("variant"),
+            obj.optString("defaultVariant"),
+            obj.optString("selectedVariant"),
+            obj.optString("packageVariant")
+        )
+        val packageVariant = pickVariant(category, variants, explicitVariant)
+
+        val originalName = firstNonBlank(
+            data.optString("packageFileName"),
+            data.optString("fileName"),
+            data.optString("filename"),
+            obj.optString("packageFileName"),
+            obj.optString("fileName"),
+            obj.optString("filename")
+        )
+        val ext = firstNonBlank(
+            extFromVariant(packageVariant),
+            extOf(originalName),
+            extOf(packageUrl),
+            defaultExt(category)
+        ) ?: "bin"
+        val baseName = originalName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
+            ?: safeFileName(title)
+        val packageFileName = if (originalName != null && originalName.contains('.')) {
+            safeFileName(originalName)
+        } else {
+            "$baseName.$ext"
+        }
+
         return AddonItem(
             id = id,
             title = title,
             description = description,
             videoUrl = videoUrl,
-            thumbnailUrl = thumbnailUrl
+            thumbnailUrl = thumbnailUrl,
+            category = category,
+            packageUrl = packageUrl,
+            packageVariant = packageVariant,
+            packageExt = ext,
+            packageFileName = packageFileName
         )
+    }
+
+    /** Status tersedia: tolak item yang tidak tersedia / nonaktif / belum rilis. */
+    private fun isItemAvailable(obj: JSONObject, data: JSONObject): Boolean {
+        for (o in listOf(obj, data)) {
+            for (k in listOf("hasVideo", "hasSourceVideo")) {
+                if (boolValue(o, k) == false) return false
+            }
+            for (k in listOf(
+                "unavailable", "isUnavailable", "disabled", "isDisabled", "hidden", "isHidden",
+                "deleted", "isDeleted", "removed", "isRemoved", "archived", "isArchived",
+                "comingSoon", "isComingSoon", "soldOut", "isSoldOut", "outOfStock", "isOutOfStock",
+                "takenDown", "isTakenDown", "blocked", "isBlocked", "suspended", "isSuspended",
+                "banned", "isBanned"
+            )) {
+                if (boolValue(o, k) == true) return false
+            }
+            for (k in listOf(
+                "available", "isAvailable", "active", "isActive", "enabled", "isEnabled",
+                "published", "isPublished", "live", "isLive", "ready", "isReady",
+                "approved", "isApproved"
+            )) {
+                if (boolValue(o, k) == false) return false
+            }
+            for (k in listOf(
+                "status", "availability", "state", "publishStatus", "moderationStatus",
+                "reviewStatus", "itemStatus", "lifecycleStatus"
+            )) {
+                val raw = o.optString(k).trim().lowercase().replace(Regex("[^a-z0-9]"), "")
+                if (raw.isNotEmpty() && raw in blockedStatuses) return false
+            }
+        }
+        return true
+    }
+
+    private fun boolValue(o: JSONObject, key: String): Boolean? {
+        if (!o.has(key) || o.isNull(key)) return null
+        return when (val v = o.opt(key)) {
+            is Boolean -> v
+            is Number -> v.toInt() != 0
+            is String -> when (v.trim().lowercase()) {
+                in trueBooleans -> true
+                in falseBooleans -> false
+                else -> null
+            }
+            else -> null
+        }
+    }
+
+    /** Kategori wajib salah satu: addon, resourcepack, worldpack. */
+    private fun parseCategory(obj: JSONObject, data: JSONObject): String? {
+        val raw = mutableListOf<String>()
+        for (o in listOf(obj, data)) {
+            for (k in categoryKeys) {
+                if (o.has(k) && !o.isNull(k)) collectCategoryValues(o.opt(k), raw)
+            }
+            for ((k, cat) in listOf(
+                "isAddon" to "addon", "isAddons" to "addon",
+                "isResourcePack" to "resourcepack", "isResourcepack" to "resourcepack",
+                "isWorldPack" to "worldpack", "isWorldpack" to "worldpack"
+            )) {
+                if (boolValue(o, k) == true) raw.add(cat)
+            }
+        }
+        for (value in raw) {
+            val norm = value.lowercase().replace(Regex("[^a-z0-9]"), "")
+            allowedCategories[norm]?.let { return it }
+        }
+        return null
+    }
+
+    private fun collectCategoryValues(v: Any?, out: MutableList<String>) {
+        when (v) {
+            null, JSONObject.NULL -> {}
+            is String -> if (v.isNotBlank()) out.add(v.trim())
+            is JSONArray -> for (i in 0 until v.length()) collectCategoryValues(v.opt(i), out)
+            is JSONObject -> {
+                var found = false
+                for (k in listOf("name", "slug", "id", "title", "label", "code", "key", "value")) {
+                    val x = v.opt(k)
+                    if (x is String && x.isNotBlank()) {
+                        out.add(x.trim())
+                        found = true
+                    }
+                }
+                if (!found) {
+                    val keys = v.keys()
+                    while (keys.hasNext()) {
+                        val x = v.opt(keys.next())
+                        if (x is String && x.isNotBlank()) out.add(x.trim())
+                    }
+                }
+            }
+            else -> out.add(v.toString())
+        }
+    }
+
+    private fun extractDownloadVariants(vararg objs: JSONObject): List<String> {
+        val out = mutableListOf<String>()
+        for (o in objs) {
+            val arr = o.optJSONArray("downloadVariants") ?: continue
+            for (i in 0 until arr.length()) {
+                val v = arr.opt(i)
+                val s = when (v) {
+                    is String -> v
+                    is JSONObject -> firstNonBlank(
+                        v.optString("variant"), v.optString("name"),
+                        v.optString("fileName"), v.optString("url")
+                    ).orEmpty()
+                    else -> v?.toString().orEmpty()
+                }
+                if (s.isNotBlank()) out.add(s.trim())
+            }
+            if (out.isNotEmpty()) break
+        }
+        return out
+    }
+
+    private fun pickVariant(category: String, variants: List<String>, explicit: String?): String? {
+        if (!explicit.isNullOrBlank()) return explicit
+        if (variants.isEmpty()) return null
+        val preferred = defaultExt(category)
+        return variants.firstOrNull { extOf(it).equals(preferred, true) } ?: variants.first()
+    }
+
+    private fun defaultExt(category: String): String = when (category) {
+        "addon" -> "mcaddon"
+        "resourcepack" -> "mcpack"
+        "worldpack" -> "mcworld"
+        else -> "bin"
+    }
+
+    private fun extFromVariant(variant: String?): String? {
+        if (variant.isNullOrBlank()) return null
+        val e = extOf(variant)
+        if (e.isNotBlank()) return e
+        val cleaned = variant.lowercase().replace(Regex("[^a-z0-9]"), "")
+        return cleaned.takeIf { it.length in 2..8 }
+    }
+
+    private fun extOf(name: String?): String? {
+        if (name.isNullOrBlank()) return null
+        val base = name.substringBefore('?').substringAfterLast('/')
+        if (!base.contains('.')) return null
+        val e = base.substringAfterLast('.').lowercase().replace(Regex("[^a-z0-9]"), "")
+        return e.takeIf { it.isNotBlank() }
+    }
+
+    private fun safeFileName(name: String): String {
+        val cleaned = name.trim().replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_")
+        return cleaned.take(120).ifBlank { "addon_package" }
     }
 
     private fun firstImage(obj: JSONObject): String? {

@@ -122,12 +122,17 @@ class SettingsActivity : AppCompatActivity() {
         mfSaveButton.setOnClickListener { saveMf() }
         saveTokenButton.setOnClickListener { saveToken() }
         checkUpdateButton.setOnClickListener {
-            lifecycleScope.launch { AutoUpdater.check(this@SettingsActivity) }
+            lifecycleScope.launch { AutoUpdater.check(this@SettingsActivity, manual = true) }
         }
         fgServiceButton.setOnClickListener { toggleForegroundService() }
         getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AutoUpdater.resumePendingInstall(this)
     }
 
     private fun doGoogleLogin() {

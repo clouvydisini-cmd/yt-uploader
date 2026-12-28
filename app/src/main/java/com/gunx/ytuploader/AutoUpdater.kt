@@ -3,11 +3,13 @@ package com.gunx.ytuploader
 import android.app.Activity
 import android.app.AlertDialog
 import android.app.ProgressDialog
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
+import android.widget.Toast
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -15,72 +17,137 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.util.concurrent.TimeUnit
 
 object AutoUpdater {
 
-    private const val API = "https://api.github.com/repos/clouvydisini-cmd/yt-uploader/releases/latest"
+    private const val RELEASES =
+        "https://api.github.com/repos/clouvydisini-cmd/yt-uploader/releases?per_page=100"
+    private const val PREF_SEEN = "seen_release"
+    private const val PREF_PENDING_APK = "pending_update_apk"
+    private const val PREF_PENDING_TAG = "pending_update_tag"
+
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
         .readTimeout(0, TimeUnit.MILLISECONDS)
         .build()
 
-    suspend fun check(activity: Activity) {
-        val info = withContext(Dispatchers.IO) {
-            try {
-                val req = Request.Builder().url(API).header("Accept", "application/json").build()
-                client.newCall(req).execute().use { resp ->
-                    if (!resp.isSuccessful) return@use null
-                    val text = resp.body?.string().orEmpty()
-                    val json = JSONObject(text)
-                    val tag = json.optString("tag_name")
-                    val name = json.optString("name")
-                    // cari asset apk
-                    val assets = json.optJSONArray("assets")
-                    var apkUrl = ""
-                    if (assets != null) {
-                        for (i in 0 until assets.length()) {
-                            val a = assets.getJSONObject(i)
-                            val aName = a.optString("name")
-                            if (aName.endsWith(".apk", ignoreCase = true)) {
-                                apkUrl = a.optString("browser_download_url")
-                                break
-                            }
-                        }
-                    }
-                    if (apkUrl.isBlank()) {
-                        // fallback ke halaman rilis
-                        apkUrl = json.optString("html_url")
-                    }
-                    Triple(tag, apkUrl, name)
-                }
-            } catch (_: Exception) {
-                null
-            }
-        } ?: return
+    private data class ReleaseInfo(
+        val tag: String,
+        val name: String,
+        val apkUrl: String,
+        val buildNumber: Int?
+    )
 
-        val (tag, url, name) = info
-        if (tag.isBlank()) return
+    /**
+     * Cek rilis terbaru yang PUNYA asset APK (rilis log-* diabaikan).
+     * Bandingkan nomor build dengan versi terpasang. Bila ada update, unduh APK
+     * di dalam app lalu buka installer Android (tanpa buka browser).
+     */
+    suspend fun check(activity: Activity, manual: Boolean = false) {
+        val info = withContext(Dispatchers.IO) {
+            runCatching { fetchLatestWithApk() }.getOrNull()
+        }
         val prefs = activity.getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        val seen = prefs.getString("seen_release", "").orEmpty()
-        if (tag == seen) return
+        if (info == null) {
+            if (manual) {
+                activity.runOnUiThread {
+                    Toast.makeText(activity, "Gagal cek update. Coba lagi.", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
+
+        val currentCode = currentVersionCode(activity)
+        val currentName = currentVersionName(activity)
+        val isNewer = info.buildNumber?.let { it > currentCode }
+            ?: (info.tag != prefs.getString(PREF_SEEN, "").orEmpty())
+        if (!isNewer) {
+            prefs.edit().putString(PREF_SEEN, info.tag).apply()
+            if (manual) {
+                activity.runOnUiThread {
+                    Toast.makeText(activity, "Sudah versi terbaru ($currentName)", Toast.LENGTH_SHORT).show()
+                }
+            }
+            return
+        }
+        if (!manual && prefs.getString(PREF_SEEN, "").orEmpty() == info.tag) return
 
         activity.runOnUiThread {
+            if (activity.isFinishing || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1 && activity.isDestroyed)) return@runOnUiThread
             AlertDialog.Builder(activity)
                 .setTitle("Update tersedia")
-                .setMessage("Versi baru: $tag\n$name")
+                .setMessage(
+                    "Versi baru: ${info.tag} (${info.name})\n" +
+                        "Terpasang: $currentName\n\n" +
+                        "APK diunduh di dalam app lalu installer Android terbuka. Data app tetap aman."
+                )
                 .setPositiveButton("Unduh & Pasang") { _, _ ->
-                    prefs.edit().putString("seen_release", tag).apply()
-                    lifecycleScopeLaunch(activity) { downloadAndInstall(activity, url) }
+                    lifecycleScopeLaunch(activity) { downloadAndInstall(activity, info.apkUrl, info.tag) }
                 }
                 .setNegativeButton("Nanti") { _, _ ->
-                    prefs.edit().putString("seen_release", tag).apply()
+                    prefs.edit().putString(PREF_SEEN, info.tag).apply()
                 }
                 .show()
         }
+    }
+
+    private fun fetchLatestWithApk(): ReleaseInfo? {
+        val req = Request.Builder()
+            .url(RELEASES)
+            .header("Accept", "application/vnd.github+json")
+            .header("User-Agent", "YTUploader")
+            .build()
+        client.newCall(req).execute().use { resp ->
+            if (!resp.isSuccessful) return null
+            val text = resp.body?.string().orEmpty()
+            if (!text.trimStart().startsWith("[")) return null
+            val arr = JSONArray(text)
+            var best: ReleaseInfo? = null
+            for (i in 0 until arr.length()) {
+                val r = arr.optJSONObject(i) ?: continue
+                if (r.optBoolean("draft", false)) continue
+                val tag = r.optString("tag_name")
+                if (tag.startsWith("log-", ignoreCase = true)) continue
+                val assets = r.optJSONArray("assets") ?: continue
+                var apkUrl = ""
+                for (j in 0 until assets.length()) {
+                    val a = assets.optJSONObject(j) ?: continue
+                    val assetName = a.optString("name")
+                    if (assetName.endsWith(".apk", ignoreCase = true)) {
+                        apkUrl = a.optString("browser_download_url")
+                        break
+                    }
+                }
+                if (apkUrl.isBlank()) continue
+                val num = Regex("(\\d+)\\s*$").find(tag)?.groupValues?.get(1)?.toIntOrNull()
+                val candidate = ReleaseInfo(tag, r.optString("name"), apkUrl, num)
+                val current = best
+                if (current == null) {
+                    best = candidate
+                } else if (num != null && (current.buildNumber == null || num > current.buildNumber)) {
+                    best = candidate
+                }
+            }
+            return best
+        }
+    }
+
+    private fun currentVersionCode(activity: Activity): Int = try {
+        val pi = activity.packageManager.getPackageInfo(activity.packageName, 0)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) pi.longVersionCode.toInt()
+        else @Suppress("DEPRECATION") pi.versionCode
+    } catch (_: Exception) {
+        0
+    }
+
+    private fun currentVersionName(activity: Activity): String = try {
+        activity.packageManager.getPackageInfo(activity.packageName, 0).versionName.orEmpty()
+    } catch (_: Exception) {
+        ""
     }
 
     private fun lifecycleScopeLaunch(activity: Activity, block: suspend () -> Unit) {
@@ -89,17 +156,10 @@ object AutoUpdater {
         }
     }
 
-    private suspend fun downloadAndInstall(activity: Activity, url: String) {
-        // jika url bukan apk langsung, buka browser
-        if (!url.endsWith(".apk", ignoreCase = true)) {
-            val i = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-            activity.startActivity(i)
-            return
-        }
-
+    private suspend fun downloadAndInstall(activity: Activity, url: String, tag: String) {
         val progressDialog = ProgressDialog(activity).apply {
             setTitle("Mengunduh update")
-            setMessage("Mohon tunggu...")
+            setMessage("0%")
             setProgressStyle(ProgressDialog.STYLE_HORIZONTAL)
             isIndeterminate = false
             max = 100
@@ -107,66 +167,115 @@ object AutoUpdater {
             show()
         }
 
-        val file = withContext(Dispatchers.IO) {
-            val dir = File(activity.cacheDir, "updates")
-            if (!dir.exists()) dir.mkdirs()
-            val outFile = File(dir, "yt-uploader-update.apk")
-            if (outFile.exists()) outFile.delete()
-            val req = Request.Builder().url(url).build()
-            client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
-                val body = resp.body ?: throw Exception("Respons kosong")
-                val total = body.contentLength()
-                body.byteStream().use { input ->
-                    FileOutputStream(outFile).use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        var done = 0L
-                        var last = 0L
-                        while (true) {
-                            val n = input.read(buf)
-                            if (n == -1) break
-                            out.write(buf, 0, n)
-                            done += n
-                            if (total > 0 && done - last > 64 * 1024) {
-                                last = done
-                                val pct = (done * 100 / total).toInt()
-                                activity.runOnUiThread { progressDialog.progress = pct }
+        val file = try {
+            withContext(Dispatchers.IO) {
+                val dir = File(activity.cacheDir, "updates")
+                if (!dir.exists()) dir.mkdirs()
+                val outFile = File(dir, "yt-uploader-update.apk")
+                if (outFile.exists()) outFile.delete()
+                val req = Request.Builder().url(url).header("User-Agent", "YTUploader").build()
+                client.newCall(req).execute().use { resp ->
+                    if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
+                    val body = resp.body ?: throw Exception("Respons kosong")
+                    val total = body.contentLength()
+                    body.byteStream().use { input ->
+                        FileOutputStream(outFile).use { out ->
+                            val buf = ByteArray(64 * 1024)
+                            var done = 0L
+                            var last = 0L
+                            while (true) {
+                                val n = input.read(buf)
+                                if (n == -1) break
+                                out.write(buf, 0, n)
+                                done += n
+                                if (total > 0 && done - last > 64 * 1024) {
+                                    last = done
+                                    val pct = (done * 100 / total).toInt()
+                                    activity.runOnUiThread {
+                                        progressDialog.progress = pct
+                                        progressDialog.setMessage("$pct%")
+                                    }
+                                }
                             }
                         }
                     }
                 }
+                outFile
             }
-            outFile
+        } catch (e: Exception) {
+            activity.runOnUiThread {
+                progressDialog.dismiss()
+                Toast.makeText(activity, "Gagal unduh update: ${e.message.orEmpty()}", Toast.LENGTH_LONG).show()
+            }
+            return
         }
 
-        activity.runOnUiThread { progressDialog.dismiss() }
-
-        // install
-        installApk(activity, file)
+        activity.runOnUiThread {
+            progressDialog.dismiss()
+            installApk(activity, file, tag)
+        }
     }
 
-    private fun installApk(activity: Activity, file: File) {
-        // cek izin install
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (!activity.packageManager.canRequestPackageInstalls()) {
-                val intent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
-                    .setData(Uri.parse("package:${activity.packageName}"))
+    private fun installApk(activity: Activity, file: File, tag: String) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) {
+            activity.getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                .putString(PREF_PENDING_APK, file.absolutePath)
+                .putString(PREF_PENDING_TAG, tag)
+                .apply()
+            Toast.makeText(
+                activity,
+                "Izinkan install aplikasi dari sumber ini, lalu kembali ke app. Install berlanjut otomatis.",
+                Toast.LENGTH_LONG
+            ).show()
+            try {
+                val intent = Intent(
+                    Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    Uri.parse("package:${activity.packageName}")
+                )
                 activity.startActivity(intent)
-                // coba lagi setelah user izin? notifikasi
-                return
+            } catch (_: Exception) {
+                Toast.makeText(activity, "Buka Pengaturan > Izinkan install unknown apps untuk app ini", Toast.LENGTH_LONG).show()
             }
+            return
         }
+        launchInstaller(activity, file, tag)
+    }
 
-        val uri = FileProvider.getUriForFile(
-            activity,
-            "${activity.packageName}.fileprovider",
-            file
-        )
-        val intent = Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(uri, "application/vnd.android.package-archive")
-            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun launchInstaller(activity: Activity, file: File, tag: String) {
+        try {
+            val uri = FileProvider.getUriForFile(
+                activity,
+                "${activity.packageName}.fileprovider",
+                file
+            )
+            val intent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(uri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newRawUri("apk", uri)
+            }
+            activity.startActivity(intent)
+            activity.getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                .remove(PREF_PENDING_APK)
+                .remove(PREF_PENDING_TAG)
+                .putString(PREF_SEEN, tag)
+                .apply()
+        } catch (e: Exception) {
+            Toast.makeText(activity, "Gagal membuka installer: ${e.message.orEmpty()}", Toast.LENGTH_LONG).show()
         }
-        activity.startActivity(intent)
+    }
+
+    /** Lanjutkan install bila izin sumber tidak dikenal baru diberikan (panggil di onResume). */
+    fun resumePendingInstall(activity: Activity) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !activity.packageManager.canRequestPackageInstalls()) return
+        val prefs = activity.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val path = prefs.getString(PREF_PENDING_APK, "").orEmpty()
+        if (path.isEmpty()) return
+        val file = File(path)
+        if (!file.exists()) {
+            prefs.edit().remove(PREF_PENDING_APK).remove(PREF_PENDING_TAG).apply()
+            return
+        }
+        val tag = prefs.getString(PREF_PENDING_TAG, "").orEmpty()
+        launchInstaller(activity, file, tag)
     }
 }

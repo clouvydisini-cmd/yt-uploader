@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.text.InputType
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
@@ -48,6 +50,9 @@ class AddonActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_addon
+        if (!busy && MediaFireBridge.config(this).listUrl.isNotBlank() && addonList.childCount == 0) {
+            loadAddons()
+        }
     }
 
     private fun loadAddons() {
@@ -65,9 +70,9 @@ class AddonActivity : AppCompatActivity() {
                 val items = MediaFireBridge.fetchAddons(this@AddonActivity)
                 showAddons(items)
                 statusText.text = if (items.isEmpty()) {
-                    "Tidak ada addon dengan source video."
+                    "Tidak ada addon/resourcepack/worldpack tersedia yang punya source video."
                 } else {
-                    "${items.size} addon punya source video. Klik nama untuk menjadwalkan upload."
+                    "${items.size} addon/resourcepack/worldpack tersedia. Klik nama untuk menjadwalkan upload."
                 }
             } catch (e: Exception) {
                 addonList.removeAllViews()
@@ -82,8 +87,9 @@ class AddonActivity : AppCompatActivity() {
         addonList.removeAllViews()
         if (items.isEmpty()) return
         for (item in items) {
+            val label = "[${categoryLabel(item.category)}] ${item.title}"
             val btn = Button(this).apply {
-                text = item.title
+                text = label
                 isAllCaps = false
                 setOnClickListener { confirmSchedule(item) }
             }
@@ -91,17 +97,58 @@ class AddonActivity : AppCompatActivity() {
         }
     }
 
+    private fun categoryLabel(category: String): String = when (category) {
+        "resourcepack" -> "Resource Pack"
+        "worldpack" -> "World Pack"
+        else -> "Addon"
+    }
+
     private fun confirmSchedule(item: AddonItem) {
         if (busy) return
         AlertDialog.Builder(this)
             .setTitle("Jadwalkan upload?")
-            .setMessage("Addon: ${item.title}\n\nVideo akan diunduh lalu masuk antrian upload otomatis di jam rame.")
-            .setPositiveButton("Jadwalkan") { _, _ -> scheduleAddon(item) }
+            .setMessage(
+                "${categoryLabel(item.category)}: ${item.title}\n\n" +
+                    "Yang diproses:\n" +
+                    "1. File paket ${item.packageFileName} → MediaFire → Safelinku → deskripsi\n" +
+                    "2. Video MP4 → YouTube\n" +
+                    "3. Thumbnail 16:9\n\n" +
+                    "Lanjut?"
+            )
+            .setPositiveButton("Jadwalkan") { _, _ -> askMediaFirePassword(item) }
             .setNegativeButton("Batal", null)
             .show()
     }
 
-    private fun scheduleAddon(item: AddonItem) {
+    private fun askMediaFirePassword(item: AddonItem) {
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val email = prefs.getString("mf_email", "").orEmpty().trim()
+        if (email.isEmpty()) {
+            statusText.text = "Atur email MediaFire di Pengaturan dulu agar file paket bisa diunggah dan link masuk deskripsi."
+            Toast.makeText(this, "Email MediaFire belum diatur", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val input = EditText(this).apply {
+            hint = "Password MediaFire"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Password MediaFire")
+            .setMessage("Dipakai untuk upload file paket ${item.packageFileName} ke MediaFire. Password tidak disimpan.")
+            .setView(input)
+            .setPositiveButton("Proses") { _, _ ->
+                val password = input.text.toString()
+                if (password.isEmpty()) {
+                    statusText.text = "Password MediaFire wajib diisi."
+                    return@setPositiveButton
+                }
+                scheduleAddon(item, email, password)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun scheduleAddon(item: AddonItem, email: String, password: String) {
         if (busy) return
         busy = true
         setBusy(true)
@@ -109,14 +156,51 @@ class AddonActivity : AppCompatActivity() {
         statusText.text = "Menyiapkan: ${item.title}"
 
         lifecycleScope.launch {
+            val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+            val appId = prefs.getString("mf_app_id", "42511").orEmpty().ifBlank { "42511" }
+            val safelinkToken = prefs.getString("safelink_api_token", "").orEmpty()
+            val uid = UUID.randomUUID().toString()
             val videoDir = File(filesDir, "queue_videos").apply { mkdirs() }
-            val videoFile = File(videoDir, "${UUID.randomUUID()}.mp4")
-            val thumbTmp = File(cacheDir, "addon_thumb_${UUID.randomUUID()}.img")
+            val videoFile = File(videoDir, "$uid.mp4")
+            val thumbTmp = File(cacheDir, "addon_thumb_$uid.img")
+            val pkgTmp = File(cacheDir, "addon_pkg_$uid.${item.packageExt}")
             try {
+                // 1. File paket utama: unduh dari DLC lalu upload ke MediaFire.
+                statusText.text = "Mengunduh file paket ${item.packageFileName}..."
+                withContext(Dispatchers.IO) {
+                    MediaFireBridge.downloadPackage(this@AddonActivity, item, pkgTmp) { msg ->
+                        runOnUiThread { statusText.text = msg }
+                    }
+                }
+                statusText.text = "Mengunggah file paket ke MediaFire..."
+                val mediafireLink = withContext(Dispatchers.IO) {
+                    MediaFireApi.upload(email, password, appId, pkgTmp, item.packageFileName) { done, total ->
+                        runOnUiThread {
+                            if (total > 0) statusText.text = "Upload paket ke MediaFire ${done * 100 / total}%"
+                        }
+                    }
+                }
+                pkgTmp.delete()
+
+                var shortlink: String? = null
+                if (safelinkToken.isNotBlank()) {
+                    statusText.text = "Membuat shortlink Safelinku..."
+                    try {
+                        shortlink = withContext(Dispatchers.IO) {
+                            SafelinkuApi.createShortlink(safelinkToken, mediafireLink)
+                        }
+                    } catch (e: Exception) {
+                        statusText.text = "Safelinku gagal: ${e.message.orEmpty()} (pakai link MediaFire)"
+                    }
+                }
+
+                // 2. Video MP4 lewat stream job.
                 MediaFireBridge.downloadVideo(this@AddonActivity, item, videoFile) { msg ->
                     runOnUiThread { statusText.text = msg }
                 }
 
+                // 3. Thumbnail 16:9 (1280x720).
+                statusText.text = "Menyiapkan thumbnail 16:9..."
                 var thumbPath: String? = null
                 val thumbSrc = MediaFireBridge.downloadThumbnail(this@AddonActivity, item, thumbTmp)
                 if (thumbSrc != null) {
@@ -138,26 +222,29 @@ class AddonActivity : AppCompatActivity() {
                 }
                 thumbTmp.delete()
 
-                val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-                val item2 = QueueItem(
+                val queueItem = QueueItem(
                     videoPath = videoFile.absolutePath,
                     title = item.title,
                     desc = item.description,
                     privacy = "unlisted",
-                    addonLink = "",
-                    addonShortlink = null,
+                    addonLink = mediafireLink,
+                    addonShortlink = shortlink,
                     descTemplate = "Link download: {link}",
                     thumbPath = thumbPath,
                     watermarkId = null
                 )
-                UploadQueue.add(this@AddonActivity, item2)
+                UploadQueue.add(this@AddonActivity, queueItem)
                 UploadWorker.schedule(this@AddonActivity)
                 val next = UploadSchedule.nextSlot()
-                statusText.text = "Dijadwalkan: ${item.title}\nAntrian: ${UploadQueue.count(this@AddonActivity)}. Slot berikutnya: $next"
+                statusText.text = "Dijadwalkan: ${item.title}\n" +
+                    "Paket: ${item.packageFileName}\n" +
+                    "Link: ${shortlink ?: mediafireLink}\n" +
+                    "Antrian: ${UploadQueue.count(this@AddonActivity)}. Slot berikutnya: $next"
                 Toast.makeText(this@AddonActivity, "Masuk antrian upload", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 videoFile.delete()
                 thumbTmp.delete()
+                pkgTmp.delete()
                 statusText.text = "Gagal menjadwalkan: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE

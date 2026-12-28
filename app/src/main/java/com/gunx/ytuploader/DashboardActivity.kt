@@ -48,6 +48,7 @@ class DashboardActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        AutoUpdater.resumePendingInstall(this)
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         findViewById<TextView>(R.id.scheduleText).text = UploadSchedule.summary(prefs)
         findViewById<TextView>(R.id.uploadCountText).text = "Upload hari ini: ${UploadSchedule.uploadsToday(prefs)}/${UploadSchedule.slots.size}"

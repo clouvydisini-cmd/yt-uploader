@@ -28,7 +28,7 @@
             <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Pilih addon untuk langsung dijadwalkan upload. Hanya addon yang punya source video yang tampil."
+                android:text="Pilih addon untuk langsung dijadwalkan upload. Hanya kategori addon, resourcepack, dan worldpack yang statusnya tersedia serta punya source video yang tampil. File paket, thumbnail 16:9, dan video MP4 ikut diproses."
                 android:textSize="12sp"
                 android:textColor="@color/text" />
 
