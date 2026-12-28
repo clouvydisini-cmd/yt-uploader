@@ -509,7 +509,7 @@ object MediaFireBridge {
     private fun extFromVariant(variant: String?): String? {
         if (variant.isNullOrBlank()) return null
         val e = extOf(variant)
-        if (e.isNotBlank()) return e
+        if (!e.isNullOrBlank()) return e
         val cleaned = variant.lowercase().replace(Regex("[^a-z0-9]"), "")
         return cleaned.takeIf { it.length in 2..8 }
     }
