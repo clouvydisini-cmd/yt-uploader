@@ -112,8 +112,8 @@ class WatermarkActivity : AppCompatActivity() {
             .setTitle("Atur Watermark")
             .setView(layout)
             .setPositiveButton("Simpan") { _, _ ->
-                w.name = nameEdit.text.toString().ifBlank { w.name }
-                WatermarkManager.update(this, w)
+                val updated = w.copy(name = nameEdit.text.toString().ifBlank { w.name })
+                WatermarkManager.update(this, updated)
                 refresh()
             }
             .setNegativeButton("Batal", null)

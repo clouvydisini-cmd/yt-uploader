@@ -12,7 +12,7 @@ import java.util.UUID
 
 data class Watermark(
     val id: String,
-    val name: String,
+    var name: String,
     val filePath: String,
     var scale: Float,
     var xPct: Float,
