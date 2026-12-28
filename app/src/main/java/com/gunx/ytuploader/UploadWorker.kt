@@ -41,7 +41,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             return Result.success()
         }
 
-        val token = getStoredToken()
+        val token = TokenManager.getStoredToken(ctx)
         if (token == null) {
             notify(ctx, "Login YouTube diperlukan untuk memproses antrian.")
             return Result.failure()
@@ -101,45 +101,6 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         } catch (e: Exception) {
             notify(ctx, "Gagal upload ${item.title}: ${e.message.orEmpty()}")
             return Result.retry()
-        }
-    }
-
-    private fun getStoredToken(): String? {
-        val t = prefs.getString("yt_access_token", "").orEmpty()
-        val time = prefs.getLong("yt_token_time", 0L)
-        if (t.isNotEmpty() && System.currentTimeMillis() - time < 50L * 60 * 1000) return t
-        // coba refresh via refresh token
-        val rt = prefs.getString("yt_refresh_token", "").orEmpty()
-        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
-        if (rt.isNotEmpty() && clientId.isNotEmpty()) {
-            try {
-                val newToken = refreshAccessToken(clientId, rt)
-                if (newToken != null) {
-                    prefs.edit().putString("yt_access_token", newToken)
-                        .putLong("yt_token_time", System.currentTimeMillis()).apply()
-                    return newToken
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return null
-    }
-
-    private fun refreshAccessToken(clientId: String, refreshToken: String): String? {
-        val body = okhttp3.FormBody.Builder()
-            .add("client_id", clientId)
-            .add("refresh_token", refreshToken)
-            .add("grant_type", "refresh_token")
-            .build()
-        val req = okhttp3.Request.Builder()
-            .url("https://oauth2.googleapis.com/token")
-            .post(body)
-            .build()
-        okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
-            if (!resp.isSuccessful) return null
-            val text = resp.body?.string().orEmpty()
-            val json = org.json.JSONObject(text)
-            return json.optString("access_token").takeIf { it.isNotBlank() }
         }
     }
 

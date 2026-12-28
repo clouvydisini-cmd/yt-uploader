@@ -3,15 +3,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg"
     android:orientation="vertical">
 
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
+        style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/primary_dark"
-        android:title="Daftar Addon"
-        android:titleTextColor="@color/text" />
+        app:title="Addon &amp; Vid Kraken" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -23,44 +23,105 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical"
-            android:padding="20dp">
+            android:padding="16dp">
 
-            <TextView
+            <!-- Quick Vid Kraken Download -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:text="Pilih addon untuk langsung dijadwalkan upload. Hanya kategori addon, resourcepack, dan worldpack yang statusnya tersedia serta punya source video yang tampil. File paket, thumbnail 16:9, dan video MP4 ikut diproses."
-                android:textSize="12sp"
-                android:textColor="@color/text" />
+                android:orientation="vertical">
 
-            <Button
-                android:id="@+id/refreshButton"
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="VID KRAKEN DOWNLOADER" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="Unduh video MP4 (360p–4K) atau audio (MP3/AAC) dari link YouTube." />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/directDownloadButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Unduh Video YouTube" />
+            </LinearLayout>
+
+            <!-- Katalog Filter -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Muat ulang daftar" />
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
 
-            <ProgressBar
-                android:id="@+id/progressBar"
-                style="?android:attr/progressBarStyleHorizontal"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:indeterminate="true"
-                android:visibility="gone" />
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="KATALOG MINEID" />
 
-            <TextView
-                android:id="@+id/statusText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Memuat..."
-                android:textColor="@color/text" />
+                <EditText
+                    android:id="@+id/searchInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:hint="Cari addon, texture, world..."
+                    android:inputType="text"
+                    android:singleLine="true" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="center_vertical"
+                    android:orientation="horizontal">
+
+                    <Spinner
+                        android:id="@+id/categorySpinner"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/refreshButton"
+                        style="@style/Widget.YtUploader.Button.Tonal"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:text="Muat Katalog" />
+                </LinearLayout>
+
+                <ProgressBar
+                    android:id="@+id/progressBar"
+                    style="?android:attr/progressBarStyleHorizontal"
+                    android:layout_width="match_parent"
+                    android:layout_height="6dp"
+                    android:layout_marginTop="10dp"
+                    android:indeterminate="true"
+                    android:indeterminateTint="@color/primary_bright"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/statusText"
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Siap memuat katalog..." />
+            </LinearLayout>
 
             <LinearLayout
                 android:id="@+id/addonList"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
+                android:layout_marginTop="12dp"
                 android:orientation="vertical" />
         </LinearLayout>
     </ScrollView>
@@ -69,5 +130,9 @@
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/nav_bg"
+        app:itemIconTint="@color/bottom_nav_colors"
+        app:itemTextColor="@color/bottom_nav_colors"
+        app:labelVisibilityMode="labeled"
         app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>

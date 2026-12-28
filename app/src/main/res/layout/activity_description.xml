@@ -3,15 +3,15 @@
     xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
+    android:background="@color/bg"
     android:orientation="vertical">
 
     <androidx.appcompat.widget.Toolbar
         android:id="@+id/toolbar"
+        style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/primary_dark"
-        android:title="Deskripsi &amp; Tagar"
-        android:titleTextColor="@color/text" />
+        app:title="Deskripsi &amp; Tagar" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -25,100 +25,119 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:text="Pencari Tagar FYP (berdasarkan nama addon)"
-                android:textSize="18sp"
-                android:textStyle="bold"
-                android:textColor="@color/text" />
-
-            <EditText
-                android:id="@+id/hashtagInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="12dp"
-                android:hint="Nama addon / kata kunci" />
-
-            <EditText
-                android:id="@+id/descSeedInput"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="Deskripsi awal (opsional)"
-                android:minLines="2" />
-
             <LinearLayout
+                style="@style/Widget.YtUploader.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="horizontal"
-                android:layout_marginTop="8dp">
+                android:orientation="vertical">
 
-                <Button
-                    android:id="@+id/generateButton"
-                    android:layout_width="0dp"
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Buat Tagar" />
+                    android:text="GENERATOR TAGAR" />
 
-                <Button
-                    android:id="@+id/fillButton"
-                    android:layout_width="0dp"
+                <EditText
+                    android:id="@+id/hashtagInput"
+                    android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_weight="1"
-                    android:text="Isi Deskripsi" />
-            </LinearLayout>
+                    android:layout_marginTop="10dp"
+                    android:hint="Nama addon / kata kunci"
+                    android:inputType="text"
+                    android:singleLine="true" />
 
-            <Button
-                android:id="@+id/copyButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Salin" />
+                <EditText
+                    android:id="@+id/descSeedInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:gravity="top"
+                    android:hint="Deskripsi awal (opsional)"
+                    android:inputType="textMultiLine"
+                    android:minLines="2" />
 
-            <ScrollView
-                android:layout_width="match_parent"
-                android:layout_height="200dp"
-                android:layout_marginTop="12dp">
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/generateButton"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:text="Buat Tagar" />
+
+                    <com.google.android.material.button.MaterialButton
+                        android:id="@+id/fillButton"
+                        style="@style/Widget.YtUploader.Button.Tonal"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_marginStart="8dp"
+                        android:layout_weight="1"
+                        android:text="Isi Deskripsi" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/hashtagOutput"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:textSize="12sp"
-                    android:textColor="@color/text" />
-            </ScrollView>
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/bg_input"
+                    android:minHeight="84dp"
+                    android:padding="12dp"
+                    android:textColor="@color/text"
+                    android:textIsSelectable="true"
+                    android:textSize="13sp" />
 
-            <TextView
-                android:layout_width="wrap_content"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:text="Template Deskripsi"
-                android:textStyle="bold"
-                android:textColor="@color/text" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/copyButton"
+                    style="@style/Widget.YtUploader.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Salin Hasil" />
+            </LinearLayout>
 
-            <EditText
-                android:id="@+id/templateInput"
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:hint="Teks template baru"
-                android:minLines="2" />
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
 
-            <Button
-                android:id="@+id/saveTemplateButton"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:text="Simpan Template" />
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="TEMPLATE DESKRIPSI" />
 
-            <TextView
-                android:id="@+id/templateListText"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textSize="12sp"
-                android:textColor="@color/text" />
+                <EditText
+                    android:id="@+id/templateInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:gravity="top"
+                    android:hint="Tulis template baru..."
+                    android:inputType="textMultiLine"
+                    android:minLines="2" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/saveTemplateButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Simpan Template" />
+
+                <LinearLayout
+                    android:id="@+id/templateListContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="vertical" />
+            </LinearLayout>
         </LinearLayout>
     </ScrollView>
 
@@ -126,5 +145,9 @@
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:background="@color/nav_bg"
+        app:itemIconTint="@color/bottom_nav_colors"
+        app:itemTextColor="@color/bottom_nav_colors"
+        app:labelVisibilityMode="labeled"
         app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>

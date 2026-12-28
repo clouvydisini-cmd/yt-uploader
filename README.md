@@ -1,7 +1,7 @@
 # YT Uploader (Android, Kotlin)
 
-Aplikasi HP Android untuk: tempel link video langsung -> unduh -> upload ke YouTube.
-Login Google memakai Google Identity Services (`AuthorizationClient`). Tidak perlu backend dan tidak ada client secret di aplikasi.
+Aplikasi Android untuk mengelola alur katalog DLC (MineID API), pengunduhan source video YouTube melalui **Vid Kraken API v2**, upload file paket ke MediaFire + shortlink Safelinku, dan penjadwalan upload ke YouTube.
+Login Google memakai Google Identity Services (`AuthorizationClient`). Tidak ada API key atau client secret yang di-hardcode di dalam kode.
 
 ## Build APK lewat GitHub Actions
 
@@ -9,72 +9,61 @@ Login Google memakai Google Identity Services (`AuthorizationClient`). Tidak per
 - Setiap push ke branch `main` (atau tombol **Run workflow**) menjalankan `gradle assembleDebug` dengan JDK 17 dan Gradle 8.7.
 - Hasil APK debug diunggah sebagai artifact **yt-uploader-debug** dan dilampirkan ke **Releases** dengan tag `build-<nomor run>`.
 - Kalau build gagal, `build.log` dilampirkan ke Release dengan tag `log-<nomor run>`.
-- APK debug bisa langsung diunduh dari halaman Releases repo.
 
-## Yang perlu disiapkan
+## Integrasi Utama
 
-1. **Google Cloud Console**
-   - Buat project (atau pakai yang ada).
-   - Aktifkan **YouTube Data API v3**.
-   - Buka **Google Auth Platform -> Branding / OAuth consent screen**: isi nama app, email, dan tambahkan scope `.../auth/youtube.upload`.
-   - Tambahkan akun Google kamu sebagai **Test user** (kalau app masih mode Testing).
-   - Buka **Clients -> Create client -> Android**:
-           - Package name: `com.gunx.ytuploader`
-     - SHA-1: jalankan `./gradlew signingReport` di Android Studio, salin SHA-1 dari varian debug (atau dari APK yang dibuild GitHub Actions).
-   - Tidak perlu menaruh client ID di kode. Kecocokan dicek dari package + SHA-1.
+### 1. MineID DLC API (`MineIdClient.kt`)
+- Default base URL: `https://api.mineid.my.id` (bisa diubah di **Pengaturan**).
+- Memakai endpoint asli `/catalog` (atau `/search`) lalu `/detail/{id}` secara paralel untuk mengambil metadata lengkap: `videoUrl`, `description`, `titleMap`, `descriptionMap`, `downloadVariants` (`{id, label, count}`), `packType`, `category`, `price`, `fileSizeBytes`, `minMinecraftVersion`/`maxMinecraftVersion`, `panorama`, dan `thumbnail`.
+- Mendukung filter kategori: **Addon**, **Texture/Resource Pack**, **World**, dan **Mashup**.
+- Menyediakan helper `formatPrice`, `formatSize`, `formatMinecraftVersion`, `getImageUrl`, `getDirectSpec`, dan `listCreators`.
+- URL daftar JSON custom tetap didukung jika kolom **URL daftar addon custom** diisi di Pengaturan.
+- *Catatan*: Aplikasi tidak menyertakan dekripsi DRM arsip Marketplace terenkripsi maupun modifikasi flag lisensi berbayar (`paid` -> `free`).
 
-2. **Akun MediaFire** (untuk upload file dari HP)
-   - Isi email dan password akun MediaFire di bagian **MediaFire**.
-   - Password tidak disimpan di HP. Email dan App ID disimpan.
-   - App ID default `42511`.
+### 2. Vid Kraken Video Downloader API v2 (`VidKrakenApi.kt`)
+- Default base URL: `https://vidkraken.com/api/v2` (Bearer API key dikonfigurasi di **Pengaturan**).
+- Mendukung format resmi Vid Kraken:
+  - Video MP4: `2160`, `1440`, `1080`, `720` (default), `480`, `360`
+  - Audio: `audio`, `audio-aac`, `audio-mp3`
+- Fitur:
+  - Normalisasi URL YouTube (`watch`, `youtu.be`, `shorts`, `live`, `m.youtube`, `embed`).
+  - Submit job (`POST /download`) dengan `Idempotency-Key` dan retry otomatis untuk error transient (`TOO_MANY_PENDING`, `IDEMPOTENCY_CONFLICT`, `INTERNAL_ERROR`, `UNAVAILABLE`).
+  - Polling status (`GET /download/{jobId}`) dengan progress stage, persentase, posisi antrian, dan ETA.
+  - Metadata video (`POST /info` & `GET /info/{jobId}`).
+  - Cek akun & saldo kuota (`GET /me`) langsung dari menu **Pengaturan**.
+  - Unduhan video YouTube langsung dari tombol **Unduh Video YouTube (Vid Kraken)** di tab **Addon**.
 
-## Cara pakai
+### 3. MediaFire & Safelinku
+- **MediaFire Core API** (`MediaFireApi.kt`): upload file paket non-DRM langsung dari HP (password diminta saat upload dan tidak disimpan).
+- **Safelinku REST API** (`SafelinkuApi.kt`): `POST https://safelinku.com/api/v1/links` dengan header `Authorization: Bearer <token>`.
 
-### Upload file ke MediaFire
-1. Isi email dan password MediaFire, lalu tekan **Pilih File**.
-2. Pilih file yang mau diunggah, lalu tekan **Upload ke MediaFire**.
-3. Aplikasi memakai MediaFire Core API (upload resumable untuk file besar) dan menampilkan link file MediaFire.
-4. Link otomatis diisi ke kolom **Link download asli**.
-5. Kalau **Token API Safelinku** sudah diisi, aplikasi langsung membuat shortlink Safelinku dari link MediaFire dan menampilkannya.
+## Konfigurasi di Aplikasi (Menu Pengaturan)
 
-### Upload ke YouTube
-1. Tempel link file video langsung (misal `https://situs.com/video.mp4`). Link halaman MediaFire juga bisa: aplikasi membaca halaman itu dulu untuk mengambil link unduhan langsung.
-2. Isi judul, deskripsi, privasi (`unlisted` / `private` / `public`).
-3. Kalau mau membuat shortlink Safelinku: centang **Buat shortlink Safelinku dan taruh di deskripsi**, tempel token API, lalu isi link download asli yang mau diperpendek. Atur teks link; `{link}` diganti shortlink.
-4. Tekan **Upload ke YouTube**.
-5. Saat pertama kali, Google minta izin upload. Setelah itu izin dipakai ulang.
-6. Jika selesai, link video dan shortlink Safelinku tampil di layar.
+1. **Login Google (YouTube)**: daftar package `com.gunx.ytuploader` dan SHA-1 debug di Google Cloud Console (aktifkan YouTube Data API v3).
+2. **Vid Kraken Video Downloader**: isi API key dari dashboard Vid Kraken, pilih format default (mis. `720` atau `1080`), lalu tekan **Cek Akun & Kuota Vid Kraken** untuk verifikasi.
+3. **MineID DLC API**: default sudah mengarah ke `https://api.mineid.my.id`. Biarkan URL daftar addon custom kosong agar langsung mengambil `/catalog` + `/detail/{id}`.
+4. **MediaFire** & **Safelinku** (opsional): untuk upload file paket langsung dan pembuatan shortlink di deskripsi.
 
-## Safelinku (REST API shortlink)
-
-- Aplikasi memakai REST API Safelinku: `POST https://safelinku.com/api/v1/links` dengan header `Authorization: Bearer <token>`.
-- Tempel token API di kolom **Token API Safelinku**. Token disimpan di SharedPreferences HP dan tidak ditulis di kode.
-- API yang tersedia hanya untuk membuat shortlink. API ini tidak mengupload file. Karena itu file diunggah dulu ke MediaFire dari aplikasi, lalu link MediaFire diperpendek.
-- Respons sukses dianggap link dari field `url`, `short_url`, `shortUrl`, `shortlink`, `link`, atau `result`.
-
-## Jadwal dan batas upload
+## Jadwal dan Batas Upload
 
 - Batas 6 upload per hari (kuota default YouTube Data API 10.000 unit/hari; 1 upload = 1.600 unit).
-- Jam yang disarankan (WIB): 15:30, 17:00, 18:30, 19:30, 20:30, 21:30. Jam ini dipilih karena setelah sekolah dan malam hari biasanya pencarian addon Minecraft ramai.
-- Batas dihitung di HP. Upload tetap manual: aplikasi harus terbuka dan izin YouTube masih berlaku.
-- Tanpa server, upload otomatis saat HP mati atau aplikasi ditutup tidak bisa dijamin.
+- Jam slot (WIB): `15:30`, `17:00`, `18:30`, `19:30`, `20:30`, `21:30`.
+- Token OAuth dikelola terpusat oleh `TokenManager.kt` (refresh otomatis dijalankan di background thread `Dispatchers.IO`).
 
-## Batasan penting
+## Struktur File Utama
 
-- Hanya link file video langsung (mp4/mov/webm), atau link halaman MediaFire. Link halaman lain atau link YouTube tidak didukung.
-- Aplikasi tidak mengunduh video dari YouTube dan tidak mengambil addon berbayar dari Toolcoin/PlayFab.
-- Upload berjalan selama aplikasi terbuka di layar. Belum ada upload latar belakang.
-- Kuota YouTube Data API default 10.000 unit per hari. Satu upload = 1.600 unit, jadi sekitar 6 upload per hari. Bisa minta tambah kuota di Cloud Console.
-- Project API yang belum lolos audit YouTube hanya bisa upload video **private**. Video bisa jadi terkunci private walau kamu pilih public. Ajukan audit di Cloud Console untuk membuka upload public.
-- Token akses berlaku sekitar 1 jam. Kalau upload gagal karena izin kedaluwarsa, tekan Upload lagi.
-- Hanya upload video milikmu sendiri atau yang kamu punya hak untuk mengunggahnya.
-
-## File utama
-
-- `app/src/main/java/com/gunx/ytuploader/MainActivity.kt` — layar, login Google, alur upload, alur MediaFire
-- `app/src/main/java/com/gunx/ytuploader/Uploader.kt` — unduh link + resumable upload YouTube
-- `app/src/main/java/com/gunx/ytuploader/MediaFireApi.kt` — MediaFire Core API (upload file) + pembaca link unduhan langsung MediaFire
-- `app/src/main/java/com/gunx/ytuploader/SafelinkuApi.kt` — REST API Safelinku (buat shortlink)
-- `app/src/main/java/com/gunx/ytuploader/UploadSchedule.kt` — jadwal jam ramai + batas 6 upload/hari
-- `app/src/main/res/layout/activity_main.xml` — tampilan
-- `.github/workflows/build.yml` — build APK otomatis di GitHub Actions
+- `app/src/main/java/com/gunx/ytuploader/MineIdClient.kt` — client Kotlin MineID DLC API (`/catalog`, `/search`, `/detail/{id}`, `/direct/{id}`, `/creators`, format helpers)
+- `app/src/main/java/com/gunx/ytuploader/VidKrakenApi.kt` — client Kotlin Vid Kraken API v2 (`/download`, `/info`, `/me`)
+- `app/src/main/java/com/gunx/ytuploader/MediaFireBridge.kt` — penghubung katalog MineID/custom list ke downloader Vid Kraken / direct URL
+- `app/src/main/java/com/gunx/ytuploader/AddonActivity.kt` — tab Addon dengan pencarian, filter kategori, dan dialog unduh video Vid Kraken
+- `app/src/main/java/com/gunx/ytuploader/SettingsActivity.kt` — pengaturan Google OAuth, MediaFire, Safelinku, MineID API, dan Vid Kraken API v2
+- `app/src/main/java/com/gunx/ytuploader/TokenManager.kt` — manajemen & refresh token OAuth Google terpusat
+- `app/src/main/java/com/gunx/ytuploader/MainActivity.kt` — upload manual video/MediaFire/thumbnail
+- `app/src/main/java/com/gunx/ytuploader/DashboardActivity.kt` — ringkasan jadwal, antrian, dan tayangan
+- `app/src/main/java/com/gunx/ytuploader/UploadWorker.kt` — worker antrian upload terjadwal
+- `app/src/main/java/com/gunx/ytuploader/UploadQueue.kt` — penyimpanan antrian & file lokal
+- `app/src/main/java/com/gunx/ytuploader/UploadSchedule.kt` — kalkulasi slot jadwal WIB
+- `app/src/main/java/com/gunx/ytuploader/MediaFireApi.kt` — MediaFire Core API
+- `app/src/main/java/com/gunx/ytuploader/SafelinkuApi.kt` — REST API Safelinku
+- `app/src/main/java/com/gunx/ytuploader/Uploader.kt` — resumable upload YouTube & thumbnail
+- `app/src/main/java/com/gunx/ytuploader/OAuthCallbackActivity.kt` — callback PKCE OAuth refresh token

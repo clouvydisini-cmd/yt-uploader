@@ -4,8 +4,10 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.IntentSenderRequest
@@ -17,9 +19,7 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -30,7 +30,6 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var loginStatus: TextView
     private lateinit var loginShaInfo: TextView
     private lateinit var mfEmailInput: EditText
-    private lateinit var mfPasswordInput: EditText
     private lateinit var mfAppIdInput: EditText
     private lateinit var mfSaveButton: Button
     private lateinit var apiTokenInput: EditText
@@ -46,6 +45,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var dlcBaseUrlInput: EditText
     private lateinit var streamBaseUrlInput: EditText
     private lateinit var streamApiKeyInput: EditText
+    private lateinit var vidKrakenFormatSpinner: Spinner
+    private lateinit var checkVidKrakenButton: Button
+    private lateinit var vidKrakenStatusText: TextView
     private lateinit var dlcApiKeyInput: EditText
     private lateinit var addonSaveButton: Button
 
@@ -83,7 +85,6 @@ class SettingsActivity : AppCompatActivity() {
         loginShaInfo = findViewById(R.id.loginShaInfo)
         loginShaInfo.text = "Jika login gagal UNREGISTERED_ON_API_CONSOLE: daftarkan SHA-1 DCF995C75043AC3683BABDD1841C3CEB1D46AA7E dan paket com.gunx.ytuploader di Google Cloud Console (OAuth Android)."
         mfEmailInput = findViewById(R.id.mfEmailInput)
-        mfPasswordInput = findViewById(R.id.mfPasswordInput)
         mfAppIdInput = findViewById(R.id.mfAppIdInput)
         mfSaveButton = findViewById(R.id.mfSaveButton)
         apiTokenInput = findViewById(R.id.apiTokenInput)
@@ -99,8 +100,18 @@ class SettingsActivity : AppCompatActivity() {
         dlcBaseUrlInput = findViewById(R.id.dlcBaseUrlInput)
         streamBaseUrlInput = findViewById(R.id.streamBaseUrlInput)
         streamApiKeyInput = findViewById(R.id.streamApiKeyInput)
+        vidKrakenFormatSpinner = findViewById(R.id.vidKrakenFormatSpinner)
+        checkVidKrakenButton = findViewById(R.id.checkVidKrakenButton)
+        vidKrakenStatusText = findViewById(R.id.vidKrakenStatusText)
         dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
         addonSaveButton = findViewById(R.id.addonSaveButton)
+
+        val formatLabels = VidKrakenApi.SUPPORTED_FORMATS.map { VidKrakenApi.formatLabel(it) }
+        vidKrakenFormatSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            formatLabels
+        )
 
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         mfEmailInput.setText(prefs.getString("mf_email", "").orEmpty())
@@ -109,10 +120,19 @@ class SettingsActivity : AppCompatActivity() {
         oauthClientIdInput.setText(prefs.getString("oauth_client_id", "").orEmpty())
         refreshTokenInput.setText(prefs.getString("yt_refresh_token", "").orEmpty())
         addonListUrlInput.setText(prefs.getString("addon_list_url", "").orEmpty())
-        dlcBaseUrlInput.setText(prefs.getString("addon_dlc_base_url", "").orEmpty())
-        streamBaseUrlInput.setText(prefs.getString("addon_stream_base_url", "").orEmpty())
+        dlcBaseUrlInput.setText(
+            MineIdClient.normalizeBaseUrl(prefs.getString("addon_dlc_base_url", ""))
+        )
+        streamBaseUrlInput.setText(
+            VidKrakenApi.normalizeBaseUrl(prefs.getString("addon_stream_base_url", ""))
+        )
         streamApiKeyInput.setText(prefs.getString("addon_stream_api_key", "").orEmpty())
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
+
+        val savedFormat = VidKrakenApi.normalizeFormat(prefs.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT))
+        val formatIndex = VidKrakenApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
+        vidKrakenFormatSpinner.setSelection(formatIndex)
+
         versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
 
         val token = prefs.getString("yt_access_token", "").orEmpty()
@@ -120,13 +140,14 @@ class SettingsActivity : AppCompatActivity() {
 
         loginButton.setOnClickListener { doGoogleLogin() }
         mfSaveButton.setOnClickListener { saveMf() }
-        saveTokenButton.setOnClickListener { saveToken() }
+        saveTokenButton.setOnClickListener { saveSafelinkToken() }
         checkUpdateButton.setOnClickListener {
             lifecycleScope.launch { AutoUpdater.check(this@SettingsActivity, manual = true) }
         }
         fgServiceButton.setOnClickListener { toggleForegroundService() }
         getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
+        checkVidKrakenButton.setOnClickListener { checkVidKrakenAccount() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
     }
 
@@ -135,18 +156,42 @@ class SettingsActivity : AppCompatActivity() {
         AutoUpdater.resumePendingInstall(this)
     }
 
-    private fun doGoogleLogin() {
-        loginStatus.text = "Meminta izin upload ke YouTube..."
-        requestToken { token ->
-            saveToken(token)
-            loginStatus.text = "Login Google berhasil."
-            Toast.makeText(this, "Login berhasil", Toast.LENGTH_SHORT).show()
+    private fun checkVidKrakenAccount() {
+        val baseUrl = VidKrakenApi.normalizeBaseUrl(streamBaseUrlInput.text.toString())
+        val apiKey = streamApiKeyInput.text.toString().trim()
+        if (apiKey.isEmpty()) {
+            vidKrakenStatusText.text = "Isi API key Vid Kraken dulu."
+            return
+        }
+        checkVidKrakenButton.isEnabled = false
+        vidKrakenStatusText.text = "Mengecek akun & saldo Vid Kraken..."
+        lifecycleScope.launch {
+            try {
+                val info = VidKrakenApi.getAccount(apiKey, baseUrl)
+                val bw = info.bandwidthMb?.let { b ->
+                    if (b.unlimited) "Unlimited" else "${b.remaining} MB / ${b.granted} MB"
+                } ?: "-"
+                val dl = info.downloadCount?.let { d ->
+                    if (d.unlimited) "Unlimited" else "${d.remaining} / ${d.granted}"
+                } ?: "-"
+                vidKrakenStatusText.text =
+                    "Aktif: ${info.email.ifBlank { info.name }}\n" +
+                        "Plan: ${info.planId} | Bandwidth sisa: $bw | Download sisa: $dl"
+            } catch (e: Exception) {
+                vidKrakenStatusText.text = "Gagal cek akun: ${e.message.orEmpty()}"
+            } finally {
+                checkVidKrakenButton.isEnabled = true
+            }
         }
     }
 
-    private fun saveToken(token: String) {
-        getSharedPreferences("prefs", Context.MODE_PRIVATE)
-            .edit().putString("yt_access_token", token).putLong("yt_token_time", System.currentTimeMillis()).apply()
+    private fun doGoogleLogin() {
+        loginStatus.text = "Meminta izin upload ke YouTube..."
+        requestToken { token ->
+            TokenManager.saveAccessToken(this, token)
+            loginStatus.text = "Login Google berhasil."
+            Toast.makeText(this, "Login berhasil", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun toggleForegroundService() {
@@ -175,7 +220,6 @@ class SettingsActivity : AppCompatActivity() {
         getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
             .putString("oauth_client_id", clientId).apply()
 
-        // PKCE
         val verifierBytes = ByteArray(32)
         SecureRandom().nextBytes(verifierBytes)
         val verifier = Base64.getUrlEncoder().withoutPadding().encodeToString(verifierBytes)
@@ -212,19 +256,27 @@ class SettingsActivity : AppCompatActivity() {
             .putString("mf_email", email)
             .putString("mf_app_id", appId)
             .apply()
-        // password not persisted
         Toast.makeText(this, "Akun MediaFire disimpan (password tidak disimpan)", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveAddonConfig() {
+        val selectedFormat = VidKrakenApi.SUPPORTED_FORMATS.getOrElse(
+            vidKrakenFormatSpinner.selectedItemPosition
+        ) { VidKrakenApi.DEFAULT_FORMAT }
+        val dlcBase = MineIdClient.normalizeBaseUrl(dlcBaseUrlInput.text.toString())
+        val streamBase = VidKrakenApi.normalizeBaseUrl(streamBaseUrlInput.text.toString())
+        dlcBaseUrlInput.setText(dlcBase)
+        streamBaseUrlInput.setText(streamBase)
+
         getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
             .putString("addon_list_url", addonListUrlInput.text.toString().trim())
-            .putString("addon_dlc_base_url", dlcBaseUrlInput.text.toString().trim())
-            .putString("addon_stream_base_url", streamBaseUrlInput.text.toString().trim())
+            .putString("addon_dlc_base_url", dlcBase)
+            .putString("addon_stream_base_url", streamBase)
             .putString("addon_stream_api_key", streamApiKeyInput.text.toString().trim())
+            .putString("vidkraken_format", selectedFormat)
             .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
             .apply()
-        Toast.makeText(this, "API Addon disimpan", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Konfigurasi MineID & Vid Kraken disimpan ($selectedFormat)", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveSafelinkToken() {
@@ -233,9 +285,6 @@ class SettingsActivity : AppCompatActivity() {
             .putString("safelink_api_token", token).apply()
         Toast.makeText(this, "Token Safelinku disimpan", Toast.LENGTH_SHORT).show()
     }
-
-    // alias
-    private fun saveToken() = saveSafelinkToken()
 
     private fun requestToken(onToken: (String) -> Unit) {
         val scopes = listOf(
@@ -273,7 +322,5 @@ class SettingsActivity : AppCompatActivity() {
             }
     }
 
-    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        return true
-    }
+    override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean = true
 }

@@ -2,26 +2,27 @@ package com.gunx.ytuploader
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
-import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
-import okhttp3.MediaType.Companion.toMediaTypeOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
-import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** Konfigurasi bridge diambil dari menu Pengaturan (tidak ditulis di kode). */
+/** Konfigurasi bridge/API yang disimpan di Pengaturan (tanpa hardcode kredensial). */
 data class BridgeConfig(
     val listUrl: String,
     val dlcBaseUrl: String,
     val streamBaseUrl: String,
     val streamApiKey: String,
+    val streamFormat: String,
     val dlcApiKey: String
 )
 
@@ -34,14 +35,27 @@ data class AddonItem(
     val category: String,
     val packageUrl: String? = null,
     val packageVariant: String? = null,
-    val packageExt: String = "bin",
-    val packageFileName: String = ""
-)
+    val packageExt: String = "mcaddon",
+    val packageFileName: String = "",
+    val creator: String? = null,
+    val price: Long? = null,
+    val fileSizeBytes: Long? = null,
+    val versionRange: String? = null,
+    val hasKeys: Boolean = false
+) {
+    val videoIsYouTube: Boolean get() = VidKrakenApi.isYouTubeUrl(videoUrl)
+}
 
 /**
- * Port dari modul mediafire_bridge_kotlin: ambil daftar item, saring kategori
- * (addon / resourcepack / worldpack) + status tersedia + punya source video,
- * lalu unduh file paket utama (DLC), thumbnail, dan video MP4.
+ * Penghubung daftar DLC (MineID API / custom JSON list) dengan Vid Kraken Video Downloader API v2.
+ *
+ * Perbaikan utama dari versi sebelumnya:
+ * - Memakai endpoint asli MineID (`/catalog` atau `/search` lalu `/detail/{id}`) agar `videoUrl`,
+ *   `downloadVariants`, `description`, `packType`, dan `panorama` benar-benar terbaca.
+ * - Mendukung kategori MineID: `addon`, `texture` / `resourcepack`, `world` / `worldpack`, `mashup`.
+ * - Memperbaiki bug `extFromVariant("default")` yang sebelumnya menghasilkan ekstensi `.default`.
+ * - Mengganti submit video `"format": "mp4"` (ditolak HTTP 400 oleh Vid Kraken) dengan `VidKrakenApi`.
+ * - Tidak menyertakan dekripsi DRM atau bypass flag berbayar Marketplace.
  */
 object MediaFireBridge {
 
@@ -56,13 +70,22 @@ object MediaFireBridge {
         "addons" to "addon",
         "resourcepack" to "resourcepack",
         "resourcepacks" to "resourcepack",
+        "texture" to "resourcepack",
+        "texturepack" to "resourcepack",
+        "texturepacks" to "resourcepack",
         "worldpack" to "worldpack",
-        "worldpacks" to "worldpack"
+        "worldpacks" to "worldpack",
+        "world" to "worldpack",
+        "worlds" to "worldpack",
+        "mashup" to "mashup",
+        "mashups" to "mashup"
     )
+
+    private val knownExtensions = setOf("mcaddon", "mcpack", "mcworld", "zip", "mctemplate")
 
     private val categoryKeys = listOf(
         "category", "categoryName", "categorySlug", "categories",
-        "type", "kind", "contentType", "itemType", "tags", "tag", "group", "section"
+        "type", "packType", "kind", "contentType", "itemType", "tags", "tag", "group", "section"
     )
 
     private val blockedStatuses = setOf(
@@ -77,19 +100,75 @@ object MediaFireBridge {
 
     fun config(ctx: Context): BridgeConfig {
         val p = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val rawDlcBase = p.getString("addon_dlc_base_url", "").orEmpty().trim()
+        val rawStreamBase = p.getString("addon_stream_base_url", "").orEmpty().trim()
+        val rawFormat = p.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT).orEmpty()
         return BridgeConfig(
             listUrl = p.getString("addon_list_url", "").orEmpty().trim(),
-            dlcBaseUrl = p.getString("addon_dlc_base_url", "").orEmpty().trim(),
-            streamBaseUrl = p.getString("addon_stream_base_url", "").orEmpty().trim(),
+            dlcBaseUrl = MineIdClient.normalizeBaseUrl(rawDlcBase),
+            streamBaseUrl = VidKrakenApi.normalizeBaseUrl(rawStreamBase),
             streamApiKey = p.getString("addon_stream_api_key", "").orEmpty().trim(),
+            streamFormat = VidKrakenApi.normalizeFormat(rawFormat),
             dlcApiKey = p.getString("addon_dlc_api_key", "").orEmpty().trim()
         )
     }
 
-    /** Ambil daftar addon/resourcepack/worldpack yang tersedia dan punya source video. */
-    suspend fun fetchAddons(ctx: Context): List<AddonItem> = withContext(Dispatchers.IO) {
+    /**
+     * Ambil daftar item yang tersedia & punya `videoUrl`.
+     * - Jika `listUrl` kosong -> gunakan `MineIdClient` (`/catalog` or `/search` + `/detail/{id}`).
+     * - Jika `listUrl` diisi manual -> baca JSON dari URL tersebut.
+     */
+    suspend fun fetchAddons(
+        ctx: Context,
+        query: String? = null,
+        typeFilter: String? = null,
+        page: Int = 1,
+        limit: Int = 20,
+        onStatus: ((String) -> Unit)? = null
+    ): List<AddonItem> = withContext(Dispatchers.IO) {
         val cfg = config(ctx)
-        require(cfg.listUrl.isNotBlank()) { "URL daftar addon belum diisi di Pengaturan" }
+        if (cfg.listUrl.isNotBlank()) {
+            onStatus?.invoke("Memuat dari URL daftar custom...")
+            return@withContext fetchFromCustomListUrl(cfg)
+        }
+
+        val mineIdType = typeFilter?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "all" }
+        onStatus?.invoke("Memuat katalog MineID...")
+        val summaries = MineIdClient.catalog(
+            baseUrl = cfg.dlcBaseUrl,
+            apiKey = cfg.dlcApiKey,
+            query = query,
+            type = mineIdType,
+            availability = "available",
+            onlyReady = true,
+            showSkins = false,
+            sort = "newest",
+            page = page,
+            limit = limit
+        )
+        if (summaries.isEmpty()) return@withContext emptyList()
+
+        onStatus?.invoke("Mengambil detail & source video (${summaries.size} item)...")
+        val gate = Semaphore(4)
+        coroutineScope {
+            summaries.map { summary ->
+                async {
+                    gate.withPermit {
+                        runCatching {
+                            val detail = MineIdClient.getDlcDetail(
+                                id = summary.id,
+                                baseUrl = cfg.dlcBaseUrl,
+                                apiKey = cfg.dlcApiKey
+                            )
+                            addonFromMineIdDetail(detail)
+                        }.getOrNull()
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
+    private fun fetchFromCustomListUrl(cfg: BridgeConfig): List<AddonItem> {
         val reqBuilder = Request.Builder().url(cfg.listUrl).get()
         if (cfg.dlcApiKey.isNotBlank()) {
             reqBuilder.addHeader("Authorization", "Bearer ${cfg.dlcApiKey}")
@@ -98,11 +177,43 @@ object MediaFireBridge {
             val raw = res.body?.string().orEmpty()
             check(res.isSuccessful) { "HTTP ${res.code}: ${raw.take(200)}" }
             val root: Any = if (raw.trimStart().startsWith("[")) JSONArray(raw) else JSONObject(raw)
-            extractItems(root).mapNotNull { parseItem(it) }
+            return extractItems(root).mapNotNull { parseCustomItem(it) }
         }
     }
 
-    /** Unduh file paket utama dari endpoint DLC (atau URL paket langsung). */
+    fun addonFromMineIdDetail(detail: MineIdClient.DlcDetail): AddonItem? {
+        val rawCategory = firstNonBlank(detail.packType, detail.type, detail.category) ?: return null
+        val category = normalizeCategory(rawCategory) ?: return null
+        val videoUrl = detail.videoUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
+
+        val variant = pickMineIdVariant(detail.downloadVariants)
+        val ext = defaultExt(category)
+        val packageFileName = "${safeFileName(detail.title)}.$ext"
+        val thumb = firstNonBlank(detail.panorama, detail.thumbnail, detail.images.firstOrNull(), detail.packIcon)
+
+        return AddonItem(
+            id = detail.id,
+            title = detail.title,
+            description = detail.description,
+            videoUrl = videoUrl,
+            thumbnailUrl = thumb,
+            category = category,
+            packageUrl = null,
+            packageVariant = variant,
+            packageExt = ext,
+            packageFileName = packageFileName,
+            creator = detail.creator,
+            price = detail.price,
+            fileSizeBytes = detail.fileSizeBytes,
+            versionRange = MineIdClient.formatMinecraftVersion(detail.minMinecraftVersion, detail.maxMinecraftVersion),
+            hasKeys = detail.hasKeys
+        )
+    }
+
+    /**
+     * Unduh file paket langsung jika item menyediakan `packageUrl` HTTP/HTTPS yang tidak terenkripsi.
+     * Tidak melakukan dekripsi DRM atau modifikasi flag lisensi Marketplace.
+     */
     suspend fun downloadPackage(
         ctx: Context,
         item: AddonItem,
@@ -110,100 +221,70 @@ object MediaFireBridge {
         onProgress: (String) -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
         val cfg = config(ctx)
-        dest.parentFile?.mkdirs()
         val direct = item.packageUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-        val url = if (direct != null) {
-            direct
-        } else {
-            require(cfg.dlcBaseUrl.isNotBlank()) { "DLC Base URL belum diisi di Pengaturan" }
-            val builder = "${cfg.dlcBaseUrl.trimEnd('/')}/dlc".toHttpUrlOrNull()?.newBuilder()
-                ?: error("DLC Base URL tidak valid")
-            builder.addPathSegment(item.id)
-            builder.addPathSegment("download")
-            item.packageVariant?.takeIf { it.isNotBlank() }?.let { builder.addQueryParameter("variant", it) }
-            builder.build().toString()
-        }
+            ?: error("Tidak ada URL file paket langsung (unencrypted) untuk item ini. Dekripsi DRM Marketplace tidak didukung — gunakan file paket milikmu sendiri atau lanjutkan tanpa upload paket.")
+        dest.parentFile?.mkdirs()
         val auth = cfg.dlcApiKey.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
         onProgress("Mengunduh file paket ${item.packageFileName}...")
-        downloadToFile(url, dest, auth) { loaded, total ->
+        downloadToFile(direct, dest, auth) { loaded, total ->
             if (total > 0) onProgress("Mengunduh paket ${loaded * 100 / total}%")
         }
         dest
     }
 
-    /** Unduh video MP4 lewat stream job (submit + poll + download). */
+    /**
+     * Unduh video ke `dest`:
+     * - URL YouTube -> gunakan `VidKrakenApi` (`POST /api/v2/download` + polling + CDN download)
+     * - URL langsung non-YouTube -> unduh file video langsung via HTTP
+     */
     suspend fun downloadVideo(
         ctx: Context,
         item: AddonItem,
         dest: File,
+        formatOverride: String? = null,
+        onProgress: (String) -> Unit = {}
+    ): File = downloadVideoUrl(
+        ctx = ctx,
+        videoUrl = item.videoUrl,
+        dest = dest,
+        formatOverride = formatOverride,
+        onProgress = onProgress
+    )
+
+    suspend fun downloadVideoUrl(
+        ctx: Context,
+        videoUrl: String,
+        dest: File,
+        formatOverride: String? = null,
         onProgress: (String) -> Unit = {}
     ): File = withContext(Dispatchers.IO) {
         val cfg = config(ctx)
-        require(cfg.streamBaseUrl.isNotBlank()) { "Stream Base URL belum diisi di Pengaturan" }
-        require(cfg.streamApiKey.isNotBlank()) { "Stream API Key belum diisi di Pengaturan" }
         dest.parentFile?.mkdirs()
+        val format = VidKrakenApi.normalizeFormat(formatOverride ?: cfg.streamFormat)
 
-        onProgress("Mengirim job video...")
-        val body = JSONObject()
-            .put("url", item.videoUrl)
-            .put("format", "mp4")
-            .toString()
-            .toRequestBody("application/json; charset=utf-8".toMediaTypeOrNull())
-        val req = Request.Builder()
-            .url("${cfg.streamBaseUrl.trimEnd('/')}/download")
-            .addHeader("Authorization", "Bearer ${cfg.streamApiKey}")
-            .addHeader("Idempotency-Key", UUID.randomUUID().toString())
-            .post(body)
-            .build()
-
-        var jobId = ""
-        http.newCall(req).execute().use { res ->
-            val raw = res.body?.string().orEmpty()
-            val json = runCatching { JSONObject(raw) }.getOrNull()
-            if (!res.isSuccessful) {
-                val code = json?.optString("code").orEmpty().ifBlank { "HTTP_${res.code}" }
-                val msg = json?.optString("error").orEmpty().ifBlank { raw.take(200) }
-                error("Stream gagal $code: $msg")
+        if (VidKrakenApi.isYouTubeUrl(videoUrl)) {
+            require(cfg.streamApiKey.isNotBlank()) {
+                "API key Vid Kraken belum diisi di Pengaturan. Wajib untuk mengunduh source video YouTube."
             }
-            jobId = json?.optString("jobId").orEmpty().ifBlank {
-                json?.optJSONObject("data")?.optString("jobId").orEmpty()
-            }.ifBlank { error("jobId tidak ditemukan") }
+            VidKrakenApi.downloadAndWait(
+                apiKey = cfg.streamApiKey,
+                videoUrl = videoUrl,
+                dest = dest,
+                format = format,
+                baseUrl = cfg.streamBaseUrl,
+                onProgress = onProgress
+            )
+            return@withContext dest
         }
-        check(jobId.isNotBlank()) { "jobId tidak ditemukan" }
 
-        onProgress("Menunggu video siap...")
-        var mp4Url: String? = null
-        repeat(120) {
-            delay(3_000L)
-            val pollReq = Request.Builder()
-                .url("${cfg.streamBaseUrl.trimEnd('/')}/download/$jobId")
-                .addHeader("Authorization", "Bearer ${cfg.streamApiKey}")
-                .get()
-                .build()
-            http.newCall(pollReq).execute().use { res ->
-                val raw = res.body?.string().orEmpty()
-                val json = runCatching { JSONObject(raw) }.getOrNull() ?: JSONObject()
-                if (!res.isSuccessful) {
-                    val code = json.optString("code").ifBlank { "HTTP_${res.code}" }
-                    error("Stream gagal $code: ${json.optString("error", raw.take(200))}")
-                }
-                when (json.optString("status").uppercase()) {
-                    "COMPLETED", "DONE" -> {
-                        val url = json.optString("downloadUrl")
-                        if (url.isNotBlank()) mp4Url = url
-                    }
-                    "FAILED", "ERROR" -> {
-                        error("Job gagal [${json.optString("errorCode")}]: ${json.optString("error")}")
-                    }
-                }
+        // URL langsung (.mp4 / .webm / .mov)
+        onProgress("Mengunduh video langsung...")
+        downloadToFile(videoUrl, dest, null) { loaded, total ->
+            if (total > 0) {
+                onProgress("Mengunduh video ${loaded * 100 / total}%")
+            } else {
+                onProgress("Mengunduh video ${MineIdClient.formatSize(loaded)}...")
             }
-            if (mp4Url != null) return@repeat
-        }
-        val finalUrl = mp4Url ?: error("Timeout menunggu video siap")
-
-        onProgress("Mengunduh video...")
-        downloadToFile(finalUrl, dest, null) { loaded, total ->
-            if (total > 0) onProgress("Mengunduh video ${loaded * 100 / total}%")
         }
         dest
     }
@@ -266,7 +347,7 @@ object MediaFireBridge {
         return out
     }
 
-    private fun parseItem(obj: JSONObject): AddonItem? {
+    private fun parseCustomItem(obj: JSONObject): AddonItem? {
         val data = obj.optJSONObject("data") ?: obj
         if (!isItemAvailable(obj, data)) return null
 
@@ -312,20 +393,15 @@ object MediaFireBridge {
             imagesFirst
         )
 
-        // File paket utama: URL langsung bila ada, atau lewat endpoint DLC + variant.
         val packageUrl = firstNonBlank(
             data.optString("packageUrl"),
             data.optString("packageDownloadUrl"),
             data.optString("packageFileUrl"),
             data.optString("mainFileUrl"),
-            data.optString("dlcUrl"),
-            data.optString("downloadUrl"),
             obj.optString("packageUrl"),
             obj.optString("packageDownloadUrl"),
             obj.optString("packageFileUrl"),
-            obj.optString("mainFileUrl"),
-            obj.optString("dlcUrl"),
-            obj.optString("downloadUrl")
+            obj.optString("mainFileUrl")
         )
         val variants = extractDownloadVariants(data, obj)
         val explicitVariant = firstNonBlank(
@@ -353,7 +429,7 @@ object MediaFireBridge {
             extOf(originalName),
             extOf(packageUrl),
             defaultExt(category)
-        ) ?: "bin"
+        ) ?: "mcaddon"
         val baseName = originalName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() }
             ?: safeFileName(title)
         val packageFileName = if (originalName != null && originalName.contains('.')) {
@@ -361,6 +437,21 @@ object MediaFireBridge {
         } else {
             "$baseName.$ext"
         }
+
+        val price = when {
+            data.has("price") && !data.isNull("price") -> data.optLong("price")
+            obj.has("price") && !obj.isNull("price") -> obj.optLong("price")
+            else -> null
+        }
+        val sizeBytes = when {
+            data.has("fileSizeBytes") && !data.isNull("fileSizeBytes") -> data.optLong("fileSizeBytes")
+            obj.has("fileSizeBytes") && !obj.isNull("fileSizeBytes") -> obj.optLong("fileSizeBytes")
+            else -> null
+        }
+        val verRange = MineIdClient.formatMinecraftVersion(
+            firstNonBlank(data.optString("minMinecraftVersion"), obj.optString("minMinecraftVersion")),
+            firstNonBlank(data.optString("maxMinecraftVersion"), obj.optString("maxMinecraftVersion"))
+        )
 
         return AddonItem(
             id = id,
@@ -372,11 +463,15 @@ object MediaFireBridge {
             packageUrl = packageUrl,
             packageVariant = packageVariant,
             packageExt = ext,
-            packageFileName = packageFileName
+            packageFileName = packageFileName,
+            creator = firstNonBlank(data.optString("creator"), obj.optString("creator")),
+            price = price,
+            fileSizeBytes = sizeBytes,
+            versionRange = verRange,
+            hasKeys = boolValue(data, "hasKeys") == true || boolValue(obj, "hasKeys") == true
         )
     }
 
-    /** Status tersedia: tolak item yang tidak tersedia / nonaktif / belum rilis. */
     private fun isItemAvailable(obj: JSONObject, data: JSONObject): Boolean {
         for (o in listOf(obj, data)) {
             for (k in listOf("hasVideo", "hasSourceVideo")) {
@@ -423,7 +518,12 @@ object MediaFireBridge {
         }
     }
 
-    /** Kategori wajib salah satu: addon, resourcepack, worldpack. */
+    internal fun normalizeCategory(raw: String?): String? {
+        if (raw.isNullOrBlank()) return null
+        val norm = raw.lowercase().replace(Regex("[^a-z0-9]"), "")
+        return allowedCategories[norm]
+    }
+
     private fun parseCategory(obj: JSONObject, data: JSONObject): String? {
         val raw = mutableListOf<String>()
         for (o in listOf(obj, data)) {
@@ -433,14 +533,14 @@ object MediaFireBridge {
             for ((k, cat) in listOf(
                 "isAddon" to "addon", "isAddons" to "addon",
                 "isResourcePack" to "resourcepack", "isResourcepack" to "resourcepack",
-                "isWorldPack" to "worldpack", "isWorldpack" to "worldpack"
+                "isTexturePack" to "resourcepack", "isWorldPack" to "worldpack",
+                "isWorldpack" to "worldpack", "isMashup" to "mashup"
             )) {
                 if (boolValue(o, k) == true) raw.add(cat)
             }
         }
         for (value in raw) {
-            val norm = value.lowercase().replace(Regex("[^a-z0-9]"), "")
-            allowedCategories[norm]?.let { return it }
+            normalizeCategory(value)?.let { return it }
         }
         return null
     }
@@ -480,8 +580,10 @@ object MediaFireBridge {
                 val s = when (v) {
                     is String -> v
                     is JSONObject -> firstNonBlank(
-                        v.optString("variant"), v.optString("name"),
-                        v.optString("fileName"), v.optString("url")
+                        v.optString("id"), v.optString("key"),
+                        v.optString("variant"), v.optString("label"),
+                        v.optString("name"), v.optString("fileName"),
+                        v.optString("url")
                     ).orEmpty()
                     else -> v?.toString().orEmpty()
                 }
@@ -492,6 +594,12 @@ object MediaFireBridge {
         return out
     }
 
+    private fun pickMineIdVariant(variants: List<MineIdClient.DownloadVariant>): String? {
+        if (variants.isEmpty()) return null
+        return variants.firstOrNull { it.id.equals("default", ignoreCase = true) }?.id
+            ?: variants.first().id
+    }
+
     private fun pickVariant(category: String, variants: List<String>, explicit: String?): String? {
         if (!explicit.isNullOrBlank()) return explicit
         if (variants.isEmpty()) return null
@@ -499,19 +607,23 @@ object MediaFireBridge {
         return variants.firstOrNull { extOf(it).equals(preferred, true) } ?: variants.first()
     }
 
-    private fun defaultExt(category: String): String = when (category) {
-        "addon" -> "mcaddon"
+    internal fun defaultExt(category: String): String = when (category) {
+        "addon", "mashup" -> "mcaddon"
         "resourcepack" -> "mcpack"
         "worldpack" -> "mcworld"
-        else -> "bin"
+        else -> "mcaddon"
     }
 
-    private fun extFromVariant(variant: String?): String? {
+    /**
+     * Hanya menerima ekstensi paket yang dikenal — mencegah variant ID seperti `"default"`
+     * atau `"optimized-1.26.60"` berubah menjadi ekstensi file palsu.
+     */
+    internal fun extFromVariant(variant: String?): String? {
         if (variant.isNullOrBlank()) return null
         val e = extOf(variant)
-        if (!e.isNullOrBlank()) return e
+        if (!e.isNullOrBlank() && e in knownExtensions) return e
         val cleaned = variant.lowercase().replace(Regex("[^a-z0-9]"), "")
-        return cleaned.takeIf { it.length in 2..8 }
+        return cleaned.takeIf { it in knownExtensions }
     }
 
     private fun extOf(name: String?): String? {
@@ -531,25 +643,25 @@ object MediaFireBridge {
         val arr = obj.optJSONArray("images") ?: return null
         for (i in 0 until arr.length()) {
             val v = arr.optString(i)
-            if (v.isNotBlank()) return v
+            if (v.startsWith("http")) return v
         }
         return null
     }
 
     private fun pickLocalized(o: JSONObject?): String? {
         if (o == null) return null
-        for (k in listOf("id", "en")) {
+        for (k in listOf("id-ID", "id", "en-US", "en")) {
             val v = o.optString(k)
-            if (v.isNotBlank()) return v
+            if (v.isNotBlank() && v != "null") return v
         }
         val keys = o.keys()
         while (keys.hasNext()) {
             val v = o.optString(keys.next())
-            if (v.isNotBlank()) return v
+            if (v.isNotBlank() && v != "null") return v
         }
         return null
     }
 
     private fun firstNonBlank(vararg values: String?): String? =
-        values.firstOrNull { !it.isNullOrBlank() }?.trim()
+        values.firstOrNull { !it.isNullOrBlank() && it != "null" }?.trim()
 }

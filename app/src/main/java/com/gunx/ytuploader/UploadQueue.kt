@@ -83,10 +83,11 @@ object UploadQueue {
 
     fun count(ctx: Context): Int = load(ctx).size
 
-    /** Simpan thumbnail ke storage internal, kembalikan path-nya. */
+    /** Simpan thumbnail ke storage internal dengan ekstensi asli, kembalikan path-nya. */
     fun storeThumb(ctx: Context, src: File): String {
         val dir = File(ctx.filesDir, "queue_thumbs").apply { mkdirs() }
-        val dest = File(dir, "${UUID.randomUUID()}.png")
+        val ext = src.extension.lowercase().replace(Regex("[^a-z0-9]"), "").ifEmpty { "jpg" }
+        val dest = File(dir, "${UUID.randomUUID()}.$ext")
         src.copyTo(dest, overwrite = true)
         return dest.absolutePath
     }

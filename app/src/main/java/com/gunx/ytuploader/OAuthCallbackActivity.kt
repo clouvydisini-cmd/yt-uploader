@@ -5,8 +5,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.FormBody
@@ -56,7 +56,7 @@ class OAuthCallbackActivity : AppCompatActivity() {
             return
         }
 
-        MainScope().launch {
+        lifecycleScope.launch {
             try {
                 val (accessToken, refreshToken) = withContext(Dispatchers.IO) {
                     val body = FormBody.Builder()
@@ -74,14 +74,11 @@ class OAuthCallbackActivity : AppCompatActivity() {
                         val text = resp.body?.string().orEmpty()
                         if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}: $text")
                         val json = JSONObject(text)
-                        val at = json.optString("access_token")
-                        val rt = json.optString("refresh_token")
-                        Pair(at, rt)
+                        Pair(json.optString("access_token"), json.optString("refresh_token"))
                     }
                 }
                 if (accessToken.isNotBlank()) {
-                    prefs.edit().putString("yt_access_token", accessToken)
-                        .putLong("yt_token_time", System.currentTimeMillis()).apply()
+                    TokenManager.saveAccessToken(this@OAuthCallbackActivity, accessToken)
                 }
                 if (refreshToken.isNotBlank()) {
                     prefs.edit().putString("yt_refresh_token", refreshToken).apply()

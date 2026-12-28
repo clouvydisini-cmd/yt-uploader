@@ -1,199 +1,396 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true">
+    android:background="@color/bg"
+    android:orientation="vertical">
 
-    <LinearLayout
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/toolbar"
+        style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="vertical"
-        android:padding="20dp">
+        app:title="Pengaturan" />
 
-        <androidx.appcompat.widget.Toolbar
-            android:id="@+id/toolbar"
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:fillViewport="true">
+
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/primary_dark"
-            android:title="Pengaturan"
-            android:titleTextColor="@color/text" />
+            android:orientation="vertical"
+            android:padding="16dp">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="Login Google (YouTube)"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+            <!-- Google OAuth -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
 
-        <Button
-            android:id="@+id/loginButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Login Google" />
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="AKUN GOOGLE (YOUTUBE)" />
 
-        <TextView
-            android:id="@+id/loginStatus"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:text="Belum login"
-            android:textColor="@color/text" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/loginButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Login Google" />
 
-        <TextView
-            android:id="@+id/loginShaInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:textSize="11sp"
-            android:textColor="@color/text" />
+                <TextView
+                    android:id="@+id/loginStatus"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Belum login"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="MediaFire"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+                <TextView
+                    android:id="@+id/loginShaInfo"
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textSize="11sp" />
+            </LinearLayout>
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Email MediaFire" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/mfEmailInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="email@contoh.com" android:inputType="textEmailAddress" />
+            <!-- Vid Kraken API v2 -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Password MediaFire (tidak disimpan permanen)" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/mfPasswordInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Password" android:inputType="textPassword" />
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="VID KRAKEN API V2 (VIDEO DOWNLOADER)" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="App ID MediaFire (default 42511)" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/mfAppIdInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="42511" android:inputType="number" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Base URL" />
 
-        <Button
-            android:id="@+id/mfSaveButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Simpan Akun MediaFire" />
+                <EditText
+                    android:id="@+id/streamBaseUrlInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="https://vidkraken.com/api/v2"
+                    android:inputType="textUri"
+                    android:singleLine="true" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Safelinku"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="API Key (Bearer)" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Token API Safelinku" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/apiTokenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Tempel token API" android:inputType="textPassword" />
+                <EditText
+                    android:id="@+id/streamApiKeyInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Tempel API key Vid Kraken"
+                    android:inputType="textPassword"
+                    android:singleLine="true" />
 
-        <Button
-            android:id="@+id/saveTokenButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Simpan Token" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Format Default" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="API Addon (MediaFire Bridge)"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+                <Spinner
+                    android:id="@+id/vidKrakenFormatSpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="11sp" android:text="URL daftar addon (GET, hasil JSON daftar item). Hanya kategori addon/resourcepack/worldpack yang tersedia dan punya source video yang ditampilkan." android:textColor="@color/text" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="URL daftar addon" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/addonListUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://.../items" android:inputType="textUri" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/checkVidKrakenButton"
+                    style="@style/Widget.YtUploader.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Cek Akun &amp; Saldo" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="DLC Base URL" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/dlcBaseUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://..." android:inputType="textUri" />
+                <TextView
+                    android:id="@+id/vidKrakenStatusText"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:textColor="@color/primary_bright"
+                    android:textSize="12sp" />
+            </LinearLayout>
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Stream Base URL" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/streamBaseUrlInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="https://..." android:inputType="textUri" />
+            <!-- MineID API -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="Stream API Key" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/streamApiKeyInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="API key stream" android:inputType="textPassword" />
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="MINEID DLC API (KATALOG)" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:text="DLC API Key (opsional)" android:textSize="12sp" android:textColor="@color/text" />
-        <EditText android:id="@+id/dlcApiKeyInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="API key DLC" android:inputType="textPassword" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Base URL" />
 
-        <Button
-            android:id="@+id/addonSaveButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Simpan API Addon" />
+                <EditText
+                    android:id="@+id/dlcBaseUrlInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="https://api.mineid.my.id"
+                    android:inputType="textUri"
+                    android:singleLine="true" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Versi &amp; Update"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="URL Daftar Custom (opsional)" />
 
-        <TextView
-            android:id="@+id/versionInfo"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Versi app: 1.0"
-            android:textColor="@color/text" />
+                <EditText
+                    android:id="@+id/addonListUrlInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Kosongkan untuk pakai MineID API"
+                    android:inputType="textUri"
+                    android:singleLine="true" />
 
-        <Button
-            android:id="@+id/checkUpdateButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Cek Update" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="API Key DLC (opsional)" />
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Jalan 24 Jam (jadwal upload)"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+                <EditText
+                    android:id="@+id/dlcApiKeyInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Kosong jika tidak perlu"
+                    android:inputType="textPassword"
+                    android:singleLine="true" />
 
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:textSize="11sp"
-            android:text="Aktifkan agar app tetap berjalan untuk upload terjadwal. Catatan: token YouTube berlaku ~1 jam; untuk upload yang benar-benar otomatis tanpa buka app, perlu refresh token (setup tambahan)."
-            android:textColor="@color/text" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/addonSaveButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Simpan Konfigurasi API" />
+            </LinearLayout>
 
-        <Button
-            android:id="@+id/fgServiceButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Aktifkan mode 24 jam" />
+            <!-- MediaFire & Safelinku -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
 
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="16dp"
-            android:text="Refresh token (untuk upload 24 jam otomatis)"
-            android:textStyle="bold"
-            android:textColor="@color/text" />
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="MEDIAFIRE &amp; SAFELINKU" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="4dp" android:textSize="11sp" android:text="Client ID (Web application) dari Google Cloud" android:textColor="@color/text" />
-        <EditText android:id="@+id/oauthClientIdInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="xxxx.apps.googleusercontent.com" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Email MediaFire (password tidak disimpan)" />
 
-        <Button
-            android:id="@+id/getRefreshTokenButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Dapatkan refresh token (buka browser)" />
+                <EditText
+                    android:id="@+id/mfEmailInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="email@contoh.com"
+                    android:inputType="textEmailAddress"
+                    android:singleLine="true" />
 
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="8dp" android:textSize="11sp" android:text="Refresh token (otomatis tersimpan setelah flow)" android:textColor="@color/text" />
-        <EditText android:id="@+id/refreshTokenInput" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="refresh token" android:inputType="textPassword" />
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="App ID MediaFire" />
 
-        <Button
-            android:id="@+id/saveRefreshTokenButton"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Simpan refresh token" />
-    </LinearLayout>
-</ScrollView>
+                <EditText
+                    android:id="@+id/mfAppIdInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="42511"
+                    android:inputType="number"
+                    android:singleLine="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/mfSaveButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Simpan Akun MediaFire" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="14dp"
+                    android:text="Token API Safelinku" />
+
+                <EditText
+                    android:id="@+id/apiTokenInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Tempel token Safelinku"
+                    android:inputType="textPassword"
+                    android:singleLine="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/saveTokenButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Simpan Token Safelinku" />
+            </LinearLayout>
+
+            <!-- Otomasi 24 Jam & Refresh Token -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="OTOMASI &amp; REFRESH TOKEN" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/fgServiceButton"
+                    style="@style/Widget.YtUploader.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Aktifkan mode 24 jam" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="OAuth Client ID (Web)" />
+
+                <EditText
+                    android:id="@+id/oauthClientIdInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="xxxx.apps.googleusercontent.com"
+                    android:inputType="text"
+                    android:singleLine="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/getRefreshTokenButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Ambil Refresh Token" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Refresh Token" />
+
+                <EditText
+                    android:id="@+id/refreshTokenInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="refresh token"
+                    android:inputType="textPassword"
+                    android:singleLine="true" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/saveRefreshTokenButton"
+                    style="@style/Widget.YtUploader.Button.Outlined"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Simpan Refresh Token" />
+            </LinearLayout>
+
+            <!-- Versi & Update -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:layout_marginBottom="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="APLIKASI" />
+
+                <TextView
+                    android:id="@+id/versionInfo"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Versi app: 1.0"
+                    android:textColor="@color/text"
+                    android:textSize="13sp" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/checkUpdateButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Cek Update" />
+            </LinearLayout>
+        </LinearLayout>
+    </ScrollView>
+</LinearLayout>

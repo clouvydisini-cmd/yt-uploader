@@ -6,10 +6,12 @@ import android.graphics.BitmapFactory
 import android.os.Bundle
 import android.text.InputType
 import android.view.View
+import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ProgressBar
+import android.widget.Spinner
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -27,9 +29,20 @@ class AddonActivity : AppCompatActivity() {
     private lateinit var addonList: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var refreshButton: Button
+    private lateinit var directDownloadButton: Button
+    private lateinit var searchInput: EditText
+    private lateinit var categorySpinner: Spinner
     private lateinit var progressBar: ProgressBar
 
     private var busy = false
+
+    private val categoryOptions = listOf(
+        "all" to "Semua",
+        "addon" to "Addon",
+        "texture" to "Texture/Resource",
+        "world" to "World",
+        "mashup" to "Mashup"
+    )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -41,43 +54,59 @@ class AddonActivity : AppCompatActivity() {
         addonList = findViewById(R.id.addonList)
         statusText = findViewById(R.id.statusText)
         refreshButton = findViewById(R.id.refreshButton)
+        directDownloadButton = findViewById(R.id.directDownloadButton)
+        searchInput = findViewById(R.id.searchInput)
+        categorySpinner = findViewById(R.id.categorySpinner)
         progressBar = findViewById(R.id.progressBar)
 
+        categorySpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            categoryOptions.map { it.second }
+        )
+
         refreshButton.setOnClickListener { loadAddons() }
+        directDownloadButton.setOnClickListener { showDirectVidKrakenDialog() }
         setupBottomNav(R.id.nav_addon)
     }
 
     override fun onResume() {
         super.onResume()
         findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_addon
-        if (!busy && MediaFireBridge.config(this).listUrl.isNotBlank() && addonList.childCount == 0) {
+        if (!busy && addonList.childCount == 0) {
             loadAddons()
         }
     }
 
     private fun loadAddons() {
         if (busy) return
-        val cfg = MediaFireBridge.config(this)
-        if (cfg.listUrl.isBlank()) {
-            addonList.removeAllViews()
-            statusText.text = "URL daftar addon belum diisi. Buka Pengaturan lalu isi konfigurasi API Addon."
-            return
-        }
-        statusText.text = "Memuat daftar addon..."
+        val query = searchInput.text.toString().trim().takeIf { it.isNotEmpty() }
+        val typeFilter = categoryOptions.getOrNull(categorySpinner.selectedItemPosition)?.first ?: "all"
+        statusText.text = "Memuat katalog..."
         refreshButton.isEnabled = false
+        progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
             try {
-                val items = MediaFireBridge.fetchAddons(this@AddonActivity)
+                val items = MediaFireBridge.fetchAddons(
+                    ctx = this@AddonActivity,
+                    query = query,
+                    typeFilter = typeFilter,
+                    page = 1,
+                    limit = 20
+                ) { msg ->
+                    runOnUiThread { statusText.text = msg }
+                }
                 showAddons(items)
                 statusText.text = if (items.isEmpty()) {
-                    "Tidak ada addon/resourcepack/worldpack tersedia yang punya source video."
+                    "Tidak ada item tersedia dengan source video pada filter ini."
                 } else {
-                    "${items.size} addon/resourcepack/worldpack tersedia. Klik nama untuk menjadwalkan upload."
+                    "${items.size} item dengan source video ditemukan. Klik item untuk menjadwalkan."
                 }
             } catch (e: Exception) {
                 addonList.removeAllViews()
-                statusText.text = "Gagal memuat daftar: ${e.message.orEmpty()}"
+                statusText.text = "Gagal memuat katalog: ${e.message.orEmpty()}"
             } finally {
+                progressBar.visibility = View.GONE
                 refreshButton.isEnabled = !busy
             }
         }
@@ -86,36 +115,116 @@ class AddonActivity : AppCompatActivity() {
     private fun showAddons(items: List<AddonItem>) {
         addonList.removeAllViews()
         if (items.isEmpty()) return
+        val density = resources.displayMetrics.density
         for (item in items) {
-            val label = "[${categoryLabel(item.category)}] ${item.title}"
-            val btn = Button(this).apply {
-                text = label
-                isAllCaps = false
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundResource(R.drawable.bg_card)
+                val p = (14 * density).toInt()
+                setPadding(p, p, p, p)
+                isClickable = true
+                isFocusable = true
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (10 * density).toInt() }
                 setOnClickListener { confirmSchedule(item) }
             }
-            addonList.addView(btn)
+
+            val topRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+            }
+            val catBadge = TextView(this).apply {
+                text = categoryLabel(item.category)
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.primary_bright))
+                setBackgroundResource(R.drawable.bg_chip)
+                setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
+            }
+            val srcBadge = TextView(this).apply {
+                text = if (item.videoIsYouTube) "YT → VidKraken" else "Direct Video"
+                textSize = 11f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.accent))
+                setBackgroundResource(R.drawable.bg_chip_amber)
+                setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { marginStart = (6 * density).toInt() }
+            }
+            topRow.addView(catBadge)
+            topRow.addView(srcBadge)
+            card.addView(topRow)
+
+            card.addView(TextView(this).apply {
+                text = item.title
+                textSize = 15f
+                setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(getColor(R.color.text))
+                setPadding(0, (8 * density).toInt(), 0, (2 * density).toInt())
+            })
+
+            val subParts = mutableListOf<String>()
+            item.creator?.takeIf { it.isNotBlank() }?.let { subParts.add(it) }
+            item.price?.let { subParts.add(MineIdClient.formatPrice(it)) }
+            item.fileSizeBytes?.takeIf { it > 0 }?.let { subParts.add(MineIdClient.formatSize(it)) }
+            item.versionRange?.let { subParts.add("MC $it") }
+            if (subParts.isNotEmpty()) {
+                card.addView(TextView(this).apply {
+                    text = subParts.joinToString("  •  ")
+                    textSize = 12f
+                    setTextColor(getColor(R.color.text_muted))
+                })
+            }
+
+            addonList.addView(card)
         }
     }
 
     private fun categoryLabel(category: String): String = when (category) {
-        "resourcepack" -> "Resource Pack"
-        "worldpack" -> "World Pack"
+        "resourcepack" -> "Resource/Texture"
+        "worldpack" -> "World"
+        "mashup" -> "Mashup"
         else -> "Addon"
     }
 
     private fun confirmSchedule(item: AddonItem) {
         if (busy) return
+        val cfg = MediaFireBridge.config(this)
+        val hasDirectPackage = !item.packageUrl.isNullOrBlank()
+        val videoSourceDesc = if (item.videoIsYouTube) {
+            "YouTube via Vid Kraken (${VidKrakenApi.formatLabel(cfg.streamFormat)})"
+        } else {
+            "Direct video URL"
+        }
+        val pkgLine = if (hasDirectPackage) {
+            "1. File paket ${item.packageFileName} → MediaFire → Safelinku\n"
+        } else {
+            "1. Tanpa upload file paket (tidak ada URL langsung non-DRM)\n"
+        }
+        val details = buildString {
+            append("${categoryLabel(item.category)}: ${item.title}\n")
+            item.creator?.let { append("Kreator: $it\n") }
+            item.price?.let { append("Harga Marketplace: ${MineIdClient.formatPrice(it)}\n") }
+            item.versionRange?.let { append("Versi MC: $it\n") }
+            item.packageVariant?.let { append("Varian default: $it\n") }
+            append("\nAlur:\n")
+            append(pkgLine)
+            append("2. Video: $videoSourceDesc\n")
+            append("3. Thumbnail 16:9\n\nLanjut jadwalkan?")
+        }
         AlertDialog.Builder(this)
             .setTitle("Jadwalkan upload?")
-            .setMessage(
-                "${categoryLabel(item.category)}: ${item.title}\n\n" +
-                    "Yang diproses:\n" +
-                    "1. File paket ${item.packageFileName} → MediaFire → Safelinku → deskripsi\n" +
-                    "2. Video MP4 → YouTube\n" +
-                    "3. Thumbnail 16:9\n\n" +
-                    "Lanjut?"
-            )
-            .setPositiveButton("Jadwalkan") { _, _ -> askMediaFirePassword(item) }
+            .setMessage(details)
+            .setPositiveButton("Jadwalkan") { _, _ ->
+                if (hasDirectPackage) {
+                    askMediaFirePassword(item)
+                } else {
+                    scheduleAddon(item, email = "", password = "")
+                }
+            }
             .setNegativeButton("Batal", null)
             .show()
     }
@@ -124,7 +233,7 @@ class AddonActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val email = prefs.getString("mf_email", "").orEmpty().trim()
         if (email.isEmpty()) {
-            statusText.text = "Atur email MediaFire di Pengaturan dulu agar file paket bisa diunggah dan link masuk deskripsi."
+            statusText.text = "Atur email MediaFire di Pengaturan dulu agar file paket bisa diunggah."
             Toast.makeText(this, "Email MediaFire belum diatur", Toast.LENGTH_SHORT).show()
             return
         }
@@ -148,6 +257,119 @@ class AddonActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun showDirectVidKrakenDialog() {
+        if (busy) return
+        val cfg = MediaFireBridge.config(this)
+        if (cfg.streamApiKey.isBlank()) {
+            Toast.makeText(this, "Isi API key Vid Kraken di Pengaturan dulu", Toast.LENGTH_SHORT).show()
+            statusText.text = "API key Vid Kraken belum diisi. Buka Pengaturan terlebih dahulu."
+            return
+        }
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val pad = (16 * resources.displayMetrics.density).toInt()
+            setPadding(pad, pad / 2, pad, 0)
+        }
+        val urlInput = EditText(this).apply {
+            hint = "https://youtu.be/... atau https://youtube.com/watch?v=..."
+            inputType = InputType.TYPE_TEXT_VARIATION_URI
+        }
+        val formatSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(
+                this@AddonActivity,
+                android.R.layout.simple_spinner_dropdown_item,
+                VidKrakenApi.SUPPORTED_FORMATS.map { VidKrakenApi.formatLabel(it) }
+            )
+            val idx = VidKrakenApi.SUPPORTED_FORMATS.indexOf(cfg.streamFormat).coerceAtLeast(0)
+            setSelection(idx)
+        }
+        val titleInput = EditText(this).apply {
+            hint = "Judul video (opsional, untuk antrian YouTube)"
+            inputType = InputType.TYPE_CLASS_TEXT
+        }
+        container.addView(urlInput)
+        container.addView(formatSpinner)
+        container.addView(titleInput)
+
+        AlertDialog.Builder(this)
+            .setTitle("Unduh via Vid Kraken")
+            .setMessage("Unduh video/audio YouTube dengan Vid Kraken API v2. Video (bukan audio) otomatis masuk antrian upload YouTube.")
+            .setView(container)
+            .setPositiveButton("Unduh") { _, _ ->
+                val url = urlInput.text.toString().trim()
+                if (!VidKrakenApi.isYouTubeUrl(url)) {
+                    statusText.text = "URL harus link YouTube valid (watch, youtu.be, shorts, atau live)."
+                    return@setPositiveButton
+                }
+                val fmt = VidKrakenApi.SUPPORTED_FORMATS[formatSpinner.selectedItemPosition]
+                val customTitle = titleInput.text.toString().trim()
+                runDirectVidKrakenDownload(url, fmt, customTitle)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun runDirectVidKrakenDownload(url: String, format: String, customTitle: String) {
+        if (busy) return
+        busy = true
+        setBusy(true)
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Memulai Vid Kraken..."
+
+        lifecycleScope.launch {
+            val cfg = MediaFireBridge.config(this@AddonActivity)
+            val uid = UUID.randomUUID().toString()
+            val ext = VidKrakenApi.extensionForFormat(format)
+            val isAudio = VidKrakenApi.isAudioFormat(format)
+            val targetDir = File(filesDir, if (isAudio) "downloaded_audio" else "queue_videos").apply { mkdirs() }
+            val outFile = File(targetDir, "$uid.$ext")
+            try {
+                val result = VidKrakenApi.downloadAndWait(
+                    apiKey = cfg.streamApiKey,
+                    videoUrl = url,
+                    dest = outFile,
+                    format = format,
+                    baseUrl = cfg.streamBaseUrl
+                ) { msg ->
+                    runOnUiThread { statusText.text = msg }
+                }
+                val finalTitle = customTitle.ifBlank { result.title.ifBlank { "Video YouTube" } }
+                if (!isAudio) {
+                    val queueItem = QueueItem(
+                        videoPath = outFile.absolutePath,
+                        title = finalTitle,
+                        desc = "",
+                        privacy = "unlisted",
+                        addonLink = "",
+                        addonShortlink = null,
+                        descTemplate = "",
+                        thumbPath = null,
+                        watermarkId = null
+                    )
+                    UploadQueue.add(this@AddonActivity, queueItem)
+                    UploadWorker.schedule(this@AddonActivity)
+                    statusText.text =
+                        "Selesai & dijadwalkan: $finalTitle\n" +
+                            "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(outFile.length())}\n" +
+                            "Slot berikutnya: ${UploadSchedule.nextSlot()}"
+                } else {
+                    statusText.text =
+                        "Audio tersimpan: ${outFile.absolutePath}\n" +
+                            "Judul: $finalTitle | Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(outFile.length())}"
+                }
+                Toast.makeText(this@AddonActivity, "Download Vid Kraken selesai", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                outFile.delete()
+                statusText.text = "Gagal Vid Kraken: ${e.message.orEmpty()}"
+            } finally {
+                progressBar.visibility = View.GONE
+                busy = false
+                setBusy(false)
+            }
+        }
+    }
+
     private fun scheduleAddon(item: AddonItem, email: String, password: String) {
         if (busy) return
         busy = true
@@ -165,41 +387,43 @@ class AddonActivity : AppCompatActivity() {
             val thumbTmp = File(cacheDir, "addon_thumb_$uid.img")
             val pkgTmp = File(cacheDir, "addon_pkg_$uid.${item.packageExt}")
             try {
-                // 1. File paket utama: unduh dari DLC lalu upload ke MediaFire.
-                statusText.text = "Mengunduh file paket ${item.packageFileName}..."
-                withContext(Dispatchers.IO) {
+                var mediafireLink = ""
+                var shortlink: String? = null
+
+                // 1. Upload paket jika ada URL langsung non-DRM dan kredensial MediaFire tersedia.
+                if (!item.packageUrl.isNullOrBlank() && email.isNotBlank() && password.isNotBlank()) {
+                    statusText.text = "Mengunduh file paket ${item.packageFileName}..."
                     MediaFireBridge.downloadPackage(this@AddonActivity, item, pkgTmp) { msg ->
                         runOnUiThread { statusText.text = msg }
                     }
-                }
-                statusText.text = "Mengunggah file paket ke MediaFire..."
-                val mediafireLink = withContext(Dispatchers.IO) {
-                    MediaFireApi.upload(email, password, appId, pkgTmp, item.packageFileName) { done, total ->
-                        runOnUiThread {
-                            if (total > 0) statusText.text = "Upload paket ke MediaFire ${done * 100 / total}%"
+                    statusText.text = "Mengunggah file paket ke MediaFire..."
+                    mediafireLink = withContext(Dispatchers.IO) {
+                        MediaFireApi.upload(email, password, appId, pkgTmp, item.packageFileName) { done, total ->
+                            runOnUiThread {
+                                if (total > 0) statusText.text = "Upload paket ke MediaFire ${done * 100 / total}%"
+                            }
+                        }
+                    }
+                    pkgTmp.delete()
+
+                    if (safelinkToken.isNotBlank()) {
+                        statusText.text = "Membuat shortlink Safelinku..."
+                        try {
+                            shortlink = withContext(Dispatchers.IO) {
+                                SafelinkuApi.createShortlink(safelinkToken, mediafireLink)
+                            }
+                        } catch (e: Exception) {
+                            statusText.text = "Safelinku gagal: ${e.message.orEmpty()} (pakai link MediaFire)"
                         }
                     }
                 }
-                pkgTmp.delete()
 
-                var shortlink: String? = null
-                if (safelinkToken.isNotBlank()) {
-                    statusText.text = "Membuat shortlink Safelinku..."
-                    try {
-                        shortlink = withContext(Dispatchers.IO) {
-                            SafelinkuApi.createShortlink(safelinkToken, mediafireLink)
-                        }
-                    } catch (e: Exception) {
-                        statusText.text = "Safelinku gagal: ${e.message.orEmpty()} (pakai link MediaFire)"
-                    }
-                }
-
-                // 2. Video MP4 lewat stream job.
+                // 2. Unduh video (YouTube lewat Vid Kraken API v2 / non-YouTube langsung).
                 MediaFireBridge.downloadVideo(this@AddonActivity, item, videoFile) { msg ->
                     runOnUiThread { statusText.text = msg }
                 }
 
-                // 3. Thumbnail 16:9 (1280x720).
+                // 3. Thumbnail 16:9 (1280x720) — pastikan Bitmap di-recycle setelah selesai.
                 statusText.text = "Menyiapkan thumbnail 16:9..."
                 var thumbPath: String? = null
                 val thumbSrc = MediaFireBridge.downloadThumbnail(this@AddonActivity, item, thumbTmp)
@@ -207,15 +431,21 @@ class AddonActivity : AppCompatActivity() {
                     try {
                         val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(thumbSrc.absolutePath) }
                         if (bmp != null) {
-                            val cropped = withContext(Dispatchers.IO) {
-                                val out = ThumbnailEditor.render(
-                                    bmp, null, ThumbnailEditor.OUT_W, ThumbnailEditor.OUT_H,
-                                    0.5f, 0f, 0f, 0f, 1f, false
-                                )
-                                ThumbnailEditor.saveJpeg(this@AddonActivity, out, "addon_thumb_${UUID.randomUUID()}.jpg")
+                            var out: android.graphics.Bitmap? = null
+                            try {
+                                val cropped = withContext(Dispatchers.IO) {
+                                    out = ThumbnailEditor.render(
+                                        bmp, null, ThumbnailEditor.OUT_W, ThumbnailEditor.OUT_H,
+                                        0.5f, 0f, 0f, 0f, 1f, false
+                                    )
+                                    ThumbnailEditor.saveJpeg(this@AddonActivity, out!!, "addon_thumb_${UUID.randomUUID()}.jpg")
+                                }
+                                thumbPath = UploadQueue.storeThumb(this@AddonActivity, cropped)
+                                cropped.delete()
+                            } finally {
+                                out?.recycle()
+                                bmp.recycle()
                             }
-                            thumbPath = UploadQueue.storeThumb(this@AddonActivity, cropped)
-                            cropped.delete()
                         }
                     } catch (_: Exception) {
                     }
@@ -229,16 +459,17 @@ class AddonActivity : AppCompatActivity() {
                     privacy = "unlisted",
                     addonLink = mediafireLink,
                     addonShortlink = shortlink,
-                    descTemplate = "Link download: {link}",
+                    descTemplate = if (mediafireLink.isNotBlank()) "Link download: {link}" else "",
                     thumbPath = thumbPath,
                     watermarkId = null
                 )
                 UploadQueue.add(this@AddonActivity, queueItem)
                 UploadWorker.schedule(this@AddonActivity)
                 val next = UploadSchedule.nextSlot()
+                val linkInfo = shortlink ?: mediafireLink.takeIf { it.isNotBlank() } ?: "(tanpa link paket)"
                 statusText.text = "Dijadwalkan: ${item.title}\n" +
-                    "Paket: ${item.packageFileName}\n" +
-                    "Link: ${shortlink ?: mediafireLink}\n" +
+                    "Ukuran video: ${MineIdClient.formatSize(videoFile.length())}\n" +
+                    "Link: $linkInfo\n" +
                     "Antrian: ${UploadQueue.count(this@AddonActivity)}. Slot berikutnya: $next"
                 Toast.makeText(this@AddonActivity, "Masuk antrian upload", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
@@ -256,6 +487,7 @@ class AddonActivity : AppCompatActivity() {
 
     private fun setBusy(b: Boolean) {
         refreshButton.isEnabled = !b
+        directDownloadButton.isEnabled = !b
         for (i in 0 until addonList.childCount) addonList.getChildAt(i).isEnabled = !b
     }
 

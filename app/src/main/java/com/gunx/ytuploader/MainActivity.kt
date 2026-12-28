@@ -234,41 +234,6 @@ class MainActivity : AppCompatActivity() {
         return if (n.isBlank()) "file_upload" else n.take(120)
     }
 
-    private fun getStoredToken(): String? {
-        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-        val t = prefs.getString("yt_access_token", "").orEmpty()
-        val time = prefs.getLong("yt_token_time", 0L)
-        if (t.isNotEmpty() && System.currentTimeMillis() - time < 50L * 60 * 1000) return t
-        val rt = prefs.getString("yt_refresh_token", "").orEmpty()
-        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
-        if (rt.isNotEmpty() && clientId.isNotEmpty()) {
-            try {
-                val body = okhttp3.FormBody.Builder()
-                    .add("client_id", clientId)
-                    .add("refresh_token", rt)
-                    .add("grant_type", "refresh_token").build()
-                val req = okhttp3.Request.Builder().url("https://oauth2.googleapis.com/token").post(body).build()
-                okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
-                    if (resp.isSuccessful) {
-                        val json = org.json.JSONObject(resp.body?.string().orEmpty())
-                        val nt = json.optString("access_token")
-                        if (nt.isNotBlank()) {
-                            prefs.edit().putString("yt_access_token", nt).putLong("yt_token_time", System.currentTimeMillis()).apply()
-                            return nt
-                        }
-                    }
-                }
-            } catch (_: Exception) {
-            }
-        }
-        return null
-    }
-
-    private fun saveToken(token: String) {
-        getSharedPreferences("prefs", Context.MODE_PRIVATE)
-            .edit().putString("yt_access_token", token).putLong("yt_token_time", System.currentTimeMillis()).apply()
-    }
-
     private fun loadTemplates(): List<String> {
         val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("desc_templates", "[]").orEmpty()
         val list = mutableListOf<String>()
@@ -509,14 +474,18 @@ class MainActivity : AppCompatActivity() {
 
         setBusy(true)
         statusText.text = "Menyiapkan upload ke YouTube..."
-        val stored = getStoredToken()
-        if (stored != null) {
-            runUpload(stored, videoFile, title, desc, privacy, descTemplate)
-        } else {
-            statusText.text = "Minta izin upload ke YouTube..."
-            requestToken { token ->
-                saveToken(token)
-                runUpload(token, videoFile, title, desc, privacy, descTemplate)
+        lifecycleScope.launch {
+            val stored = withContext(Dispatchers.IO) {
+                TokenManager.getStoredToken(this@MainActivity)
+            }
+            if (stored != null) {
+                runUpload(stored, videoFile, title, desc, privacy, descTemplate)
+            } else {
+                statusText.text = "Minta izin upload ke YouTube..."
+                requestToken { token ->
+                    TokenManager.saveAccessToken(this@MainActivity, token)
+                    runUpload(token, videoFile, title, desc, privacy, descTemplate)
+                }
             }
         }
     }
