@@ -32,6 +32,7 @@ data class AddonItem(
     val description: String,
     val videoUrl: String,
     val thumbnailUrl: String?,
+    val thumbnailOptions: List<String> = emptyList(),
     val category: String,
     val packageUrl: String? = null,
     val packageVariant: String? = null,
@@ -198,7 +199,12 @@ object MediaFireBridge {
         val variant = pickMineIdVariant(detail.downloadVariants)
         val ext = defaultExt(category)
         val packageFileName = "${safeFileName(detail.title)}.$ext"
-        val thumb = firstNonBlank(detail.panorama, detail.thumbnail, detail.images.firstOrNull(), detail.packIcon)
+        val thumbOptions = linkedSetOf<String>()
+        detail.panorama?.takeIf { it.startsWith("http") }?.let { thumbOptions.add(it) }
+        detail.thumbnail?.takeIf { it.startsWith("http") }?.let { thumbOptions.add(it) }
+        detail.images.forEach { if (it.startsWith("http")) thumbOptions.add(it) }
+        detail.packIcon?.takeIf { it.startsWith("http") }?.let { thumbOptions.add(it) }
+        val thumb = thumbOptions.firstOrNull()
 
         return AddonItem(
             id = detail.id,
@@ -206,6 +212,7 @@ object MediaFireBridge {
             description = detail.description,
             videoUrl = videoUrl,
             thumbnailUrl = thumb,
+            thumbnailOptions = thumbOptions.toList(),
             category = category,
             packageUrl = null,
             packageVariant = variant,
@@ -392,15 +399,15 @@ object MediaFireBridge {
             ?: ""
 
         val panorama = firstNonBlank(obj.optString("panorama"), data.optString("panorama"))
-        val imagesFirst = firstImage(obj) ?: firstImage(data)
-        val thumbnailUrl = firstNonBlank(
-            panorama,
-            obj.optString("thumbnailUrl"),
-            obj.optString("thumbnail"),
-            data.optString("thumbnailUrl"),
-            data.optString("thumbnail"),
-            imagesFirst
-        )
+        val thumbOpts = linkedSetOf<String>()
+        panorama?.let { if (it.startsWith("http")) thumbOpts.add(it) }
+        for (v in listOf(obj.optString("thumbnailUrl"), obj.optString("thumbnail"),
+                         data.optString("thumbnailUrl"), data.optString("thumbnail"))) {
+            if (v.startsWith("http")) thumbOpts.add(v)
+        }
+        allImages(obj).forEach { thumbOpts.add(it) }
+        allImages(data).forEach { thumbOpts.add(it) }
+        val thumbnailUrl = thumbOpts.firstOrNull()
 
         val packageUrl = firstNonBlank(
             data.optString("packageUrl"),
@@ -468,6 +475,7 @@ object MediaFireBridge {
             description = description,
             videoUrl = videoUrl,
             thumbnailUrl = thumbnailUrl,
+            thumbnailOptions = thumbOpts.toList(),
             category = category,
             packageUrl = packageUrl,
             packageVariant = packageVariant,
@@ -655,6 +663,15 @@ object MediaFireBridge {
             if (v.startsWith("http")) return v
         }
         return null
+    }
+    private fun allImages(obj: JSONObject): List<String> {
+        val arr = obj.optJSONArray("images") ?: return emptyList()
+        val out = mutableListOf<String>()
+        for (i in 0 until arr.length()) {
+            val v = arr.optString(i)
+            if (v.startsWith("http")) out.add(v)
+        }
+        return out
     }
 
     private fun pickLocalized(o: JSONObject?): String? {

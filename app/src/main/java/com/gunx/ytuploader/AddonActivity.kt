@@ -247,17 +247,40 @@ class AddonActivity : AppCompatActivity() {
             .setTitle("Jadwalkan upload?")
             .setMessage(details)
             .setPositiveButton("Jadwalkan") { _, _ ->
-                if (hasDirectPackage) {
-                    askMediaFirePassword(item)
+                val opts = item.thumbnailOptions.filter { it.isNotBlank() }
+                if (opts.size > 1) {
+                    showThumbnailPicker(item, opts, hasDirectPackage)
                 } else {
-                    scheduleAddon(item, email = "", password = "")
+                    if (hasDirectPackage) {
+                        askMediaFirePassword(item, opts.firstOrNull())
+                    } else {
+                        scheduleAddon(item, "", "", opts.firstOrNull())
+                    }
                 }
             }
             .setNegativeButton("Batal", null)
             .show()
     }
 
-    private fun askMediaFirePassword(item: AddonItem) {
+    private fun showThumbnailPicker(item: AddonItem, options: List<String>, hasDirectPackage: Boolean) {
+        val labels = options.mapIndexed { i, _ -> "Gambar ${i + 1}" }.toTypedArray()
+        var selected = 0
+        AlertDialog.Builder(this)
+            .setTitle("Pilih thumbnail")
+            .setSingleChoiceItems(labels, 0) { _, which -> selected = which }
+            .setPositiveButton("Pakai ini") { _, _ ->
+                val chosen = options[selected]
+                if (hasDirectPackage) {
+                    askMediaFirePassword(item, chosen)
+                } else {
+                    scheduleAddon(item, "", "", chosen)
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun askMediaFirePassword(item: AddonItem, selectedThumbUrl: String? = null) {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val email = prefs.getString("mf_email", "").orEmpty().trim()
         if (email.isEmpty()) {
@@ -279,7 +302,7 @@ class AddonActivity : AppCompatActivity() {
                     statusText.text = "Password MediaFire wajib diisi."
                     return@setPositiveButton
                 }
-                scheduleAddon(item, email, password)
+                scheduleAddon(item, email, password, selectedThumbUrl)
             }
             .setNegativeButton("Batal", null)
             .show()
@@ -399,12 +422,13 @@ class AddonActivity : AppCompatActivity() {
         }
     }
 
-    private fun scheduleAddon(item: AddonItem, email: String, password: String) {
+    private fun scheduleAddon(item: AddonItem, email: String, password: String, selectedThumbUrl: String? = null) {
         if (busy) return
         busy = true
         setBusy(true)
         progressBar.visibility = View.VISIBLE
         statusText.text = "Menyiapkan: ${item.title}"
+        val workItem = item.copy(thumbnailUrl = selectedThumbUrl ?: item.thumbnailUrl)
 
         lifecycleScope.launch {
             val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -455,7 +479,7 @@ class AddonActivity : AppCompatActivity() {
                 // 3. Thumbnail 16:9 (1280x720) — pastikan Bitmap di-recycle setelah selesai.
                 statusText.text = "Menyiapkan thumbnail 16:9..."
                 var thumbPath: String? = null
-                val thumbSrc = MediaFireBridge.downloadThumbnail(this@AddonActivity, item, thumbTmp)
+                val thumbSrc = MediaFireBridge.downloadThumbnail(this@AddonActivity, workItem, thumbTmp)
                 if (thumbSrc != null) {
                     try {
                         val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(thumbSrc.absolutePath) }
