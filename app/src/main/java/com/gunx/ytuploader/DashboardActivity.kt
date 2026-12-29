@@ -5,7 +5,6 @@ import android.content.Intent
 import android.graphics.Typeface
 import android.os.Bundle
 import android.widget.LinearLayout
-import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
@@ -21,10 +20,7 @@ class DashboardActivity : AppCompatActivity() {
     private lateinit var videoListContainer: LinearLayout
     private lateinit var totalViewsText: TextView
     private lateinit var uploadCountText: TextView
-    private lateinit var nextSlotText: TextView
-    private lateinit var scheduleText: TextView
     private lateinit var queueSummaryText: TextView
-    private lateinit var dailyQuotaBar: ProgressBar
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -34,11 +30,8 @@ class DashboardActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
         Sidebar.setup(this)
 
-        scheduleText = findViewById(R.id.scheduleText)
         uploadCountText = findViewById(R.id.uploadCountText)
-        nextSlotText = findViewById(R.id.nextSlotText)
         queueSummaryText = findViewById(R.id.queueSummaryText)
-        dailyQuotaBar = findViewById(R.id.dailyQuotaBar)
         totalViewsText = findViewById(R.id.totalViewsText)
         videoListContainer = findViewById(R.id.videoListContainer)
 
@@ -68,13 +61,15 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun updateSummary() {
-        val prefs = AccountPrefs.get(this)
-        val used = UploadSchedule.uploadsToday(prefs)
-        uploadCountText.text = "Upload hari ini: $used (tanpa batas)"
-        dailyQuotaBar.max = 100
-        dailyQuotaBar.progress = 0
-        nextSlotText.text = "Slot berikutnya: ${UploadSchedule.nextSlot()}"
-        scheduleText.text = UploadSchedule.slots.joinToString("  •  ") + " WIB"
+        val history = UploadHistory.load(this)
+        val startOfDay = java.util.Calendar.getInstance().apply {
+            set(java.util.Calendar.HOUR_OF_DAY, 0)
+            set(java.util.Calendar.MINUTE, 0)
+            set(java.util.Calendar.SECOND, 0)
+            set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val today = history.count { it.uploadedAt >= startOfDay }
+        uploadCountText.text = today.toString()
         val qCount = UploadQueue.count(this)
         queueSummaryText.text = "Antrian: $qCount video"
     }
@@ -97,7 +92,7 @@ class DashboardActivity : AppCompatActivity() {
                 setTextColor(getColor(R.color.text))
             })
             emptyCard.addView(TextView(this).apply {
-                text = "Upload manual atau jadwalkan dari tab Addon."
+                text = "Klik item di tab Addon untuk mulai upload."
                 textSize = 12f
                 setTextColor(getColor(R.color.text_muted))
                 setPadding(0, (4 * density).toInt(), 0, 0)

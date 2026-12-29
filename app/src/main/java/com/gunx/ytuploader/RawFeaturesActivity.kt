@@ -125,7 +125,8 @@ class RawFeaturesActivity : AppCompatActivity() {
     private fun doMediaFireUpload(email: String, password: String, appId: String, uri: Uri, name: String) {
         statusText.text = "Menyiapkan file MediaFire..."
         lifecycleScope.launch {
-            val tmp = File(cacheDir, "mf_" + safeName(name))
+            val tmpDir = File(filesDir, "tmp").apply { mkdirs() }
+            val tmp = File(tmpDir, "mf_" + safeName(name))
             try {
                 withContext(Dispatchers.IO) {
                     contentResolver.openInputStream(uri).use { input ->

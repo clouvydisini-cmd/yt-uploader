@@ -37,9 +37,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <activity android:name=".MainActivity" android:exported="false" android:windowSoftInputMode="adjustResize" />
         <activity android:name=".WatermarkActivity" android:exported="false" />
         <activity android:name=".TemplateHubActivity" android:exported="false" />
+        <activity android:name=".TitleTemplateActivity" android:exported="false" />
         <activity android:name=".DescriptionActivity" android:exported="false" />
         <activity android:name=".RawFeaturesActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
@@ -61,10 +61,6 @@
             android:foregroundServiceType="dataSync"
             android:exported="false" />
 
-        <service
-            android:name=".UploadForegroundService"
-            android:foregroundServiceType="dataSync"
-            android:exported="false" />
     </application>
 
 </manifest>

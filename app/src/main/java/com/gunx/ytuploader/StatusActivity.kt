@@ -43,7 +43,7 @@ class StatusActivity : AppCompatActivity() {
         queueEmpty.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE
         for (item in q) {
             val tv = TextView(this).apply {
-                text = "${item.title}\nStatus: terjadwal/proses"
+                text = "${item.title}\nStatus: menunggu diproses"
                 setPadding(0, 8, 0, 8)
                 setTextColor(getColor(R.color.text))
                 isClickable = true

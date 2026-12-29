@@ -34,7 +34,7 @@ class QueueActivity : AppCompatActivity() {
 
         processButton.setOnClickListener {
             UploadWorker.schedule(this)
-            Toast.makeText(this, "Antrian diproses sesuai jadwal", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Antrian sedang diproses", Toast.LENGTH_SHORT).show()
         }
         setupBottomNav()
         refresh()

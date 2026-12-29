@@ -17,7 +17,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.concurrent.TimeUnit
 
 class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
@@ -95,7 +94,6 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 }
             }
 
-            UploadSchedule.recordUpload(prefs)
             UploadHistory.add(ctx, item.title, videoId, shortlink)
             UploadQueue.remove(ctx, item.id)
             UploadQueue.deleteFiles(ctx, item)

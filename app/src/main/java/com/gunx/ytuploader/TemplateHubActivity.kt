@@ -16,7 +16,7 @@ class TemplateHubActivity : AppCompatActivity() {
             startActivity(Intent(this, WatermarkActivity::class.java))
         }
         findViewById<android.widget.Button>(R.id.titleButton).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(Intent(this, TitleTemplateActivity::class.java))
         }
         findViewById<android.widget.Button>(R.id.descButton).setOnClickListener {
             startActivity(Intent(this, DescriptionActivity::class.java))

@@ -33,7 +33,6 @@ class AddonActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var refreshButton: Button
     private lateinit var directDownloadButton: Button
-    private lateinit var manualUploadButton: Button
     private lateinit var searchInput: EditText
     private lateinit var categorySpinner: Spinner
     private lateinit var progressBar: ProgressBar
@@ -64,7 +63,6 @@ class AddonActivity : AppCompatActivity() {
         statusText = findViewById(R.id.statusText)
         refreshButton = findViewById(R.id.refreshButton)
         directDownloadButton = findViewById(R.id.directDownloadButton)
-        manualUploadButton = findViewById(R.id.manualUploadButton)
         searchInput = findViewById(R.id.searchInput)
         categorySpinner = findViewById(R.id.categorySpinner)
         progressBar = findViewById(R.id.progressBar)
@@ -79,7 +77,6 @@ class AddonActivity : AppCompatActivity() {
         refreshButton.setOnClickListener { loadAddons() }
         loadMoreButton.setOnClickListener { loadAddons(append = true) }
         directDownloadButton.setOnClickListener { showDirectVidKrakenDialog() }
-        manualUploadButton.visibility = View.GONE
         searchInput.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         searchInput.setOnEditorActionListener { _, actionId, event ->
             val isSearch = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
@@ -144,7 +141,7 @@ class AddonActivity : AppCompatActivity() {
                         "Tidak ada item tersedia dengan source video pada filter ini."
                     }
                 } else {
-                    "${loadedItems.size} item dengan source video ditampilkan. Klik item untuk menjadwalkan."
+                    "${loadedItems.size} item dengan source video ditampilkan. Klik item untuk upload."
                 }
             } catch (e: Exception) {
                 if (!append) addonList.removeAllViews()
@@ -273,7 +270,7 @@ class AddonActivity : AppCompatActivity() {
             append("\nAlur:\n")
             append(pkgLine)
             append("2. Video: $videoSourceDesc\n")
-            append("3. Thumbnail 16:9\n\nLanjut jadwalkan?")
+            append("3. Thumbnail 16:9\n\nLanjut upload?")
         }
         AlertDialog.Builder(this)
             .setTitle("Upload addon?")
@@ -414,11 +411,6 @@ class AddonActivity : AppCompatActivity() {
     private fun showDirectVidKrakenDialog() {
         if (busy) return
         val cfg = MediaFireBridge.config(this)
-        if (cfg.streamApiKey.isBlank()) {
-            Toast.makeText(this, "Isi API key Vid Kraken di Pengaturan dulu", Toast.LENGTH_SHORT).show()
-            statusText.text = "API key Vid Kraken belum diisi. Buka Pengaturan terlebih dahulu."
-            return
-        }
 
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -503,9 +495,8 @@ class AddonActivity : AppCompatActivity() {
                     val req = androidx.work.OneTimeWorkRequestBuilder<UploadWorker>().build()
                 androidx.work.WorkManager.getInstance(this@AddonActivity).enqueue(req)
                     statusText.text =
-                        "Selesai & dijadwalkan: $finalTitle\n" +
-                            "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}\n" +
-                            "Slot berikutnya: ${UploadSchedule.nextSlot()}"
+                        "Selesai & masuk antrian upload: $finalTitle\n" +
+                            "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}"
                 } else {
                     statusText.text =
                         "Audio tersimpan: ${result.file.absolutePath}\n" +
@@ -539,8 +530,9 @@ class AddonActivity : AppCompatActivity() {
             val uid = UUID.randomUUID().toString()
             val videoDir = StoragePaths.video(this@AddonActivity).apply { mkdirs() }
             val videoFile = File(videoDir, "$uid.mp4")
-            val thumbTmp = File(cacheDir, "addon_thumb_$uid.img")
-            val pkgTmp = File(cacheDir, "addon_pkg_$uid.${item.packageExt}")
+            val tmpDir = File(filesDir, "tmp").apply { mkdirs() }
+            val thumbTmp = File(tmpDir, "addon_thumb_$uid.img")
+            val pkgTmp = File(tmpDir, "addon_pkg_$uid.${item.packageExt}")
             try {
                 var mediafireLink = ""
                 var shortlink: String? = null
@@ -634,19 +626,18 @@ class AddonActivity : AppCompatActivity() {
                 UploadQueue.add(this@AddonActivity, queueItem)
                 val req = androidx.work.OneTimeWorkRequestBuilder<UploadWorker>().build()
                 androidx.work.WorkManager.getInstance(this@AddonActivity).enqueue(req)
-                val next = UploadSchedule.nextSlot()
                 val linkInfo = shortlink ?: mediafireLink.takeIf { it.isNotBlank() } ?: "(tanpa link paket)"
-                statusText.text = "Dijadwalkan: $finalTitle\n" +
+                statusText.text = "Masuk antrian upload: $finalTitle\n" +
                     "Ukuran video: ${MineIdClient.formatSize(videoFile.length())}\n" +
                     "Link: $linkInfo\n" +
-                    "Antrian: ${UploadQueue.count(this@AddonActivity)}. Slot berikutnya: $next"
+                    "Antrian: ${UploadQueue.count(this@AddonActivity)}"
                 Toast.makeText(this@AddonActivity, "Masuk antrian upload", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                AppLog.log("ADDON", "Gagal menjadwalkan ${item.title}: ${e.javaClass.simpleName}: ${e.message}\n${e.stackTraceToString().take(2000)}")
+                AppLog.log("ADDON", "Gagal upload ${item.title}: ${e.javaClass.simpleName}: ${e.message}\n${e.stackTraceToString().take(2000)}")
                 videoFile.delete()
                 thumbTmp.delete()
                 pkgTmp.delete()
-                statusText.text = "Gagal menjadwalkan: ${e.message.orEmpty()}"
+                statusText.text = "Gagal upload: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE
                 busy = false

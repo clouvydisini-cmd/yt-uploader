@@ -215,37 +215,6 @@
                     android:inputType="textPassword"
                     android:singleLine="true" />
 
-                <TextView
-                    style="@style/Widget.YtUploader.FieldLabel"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Template Judul (gunakan {nama_addon})" />
-
-                <EditText
-                    android:id="@+id/titleTemplateInput"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:hint="[New addon {nama_addon} free download!!]"
-                    android:inputType="text"
-                    android:singleLine="true" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/saveTitleTemplateButton"
-                    style="@style/Widget.YtUploader.Button.Tonal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Simpan Template Judul" />
-
-                <LinearLayout
-                    android:id="@+id/titleTemplateContainer"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="vertical" />
-
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/addonSaveButton"
                     android:layout_width="match_parent"
@@ -361,15 +330,7 @@
                     style="@style/Widget.YtUploader.SectionLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="OTOMASI &amp; REFRESH TOKEN" />
-
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/fgServiceButton"
-                    style="@style/Widget.YtUploader.Button.Outlined"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Aktifkan mode 24 jam" />
+                    android:text="REFRESH TOKEN" />
 
                 <TextView
                     style="@style/Widget.YtUploader.FieldLabel"

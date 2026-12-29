@@ -17,7 +17,7 @@
         style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:title="Addon &amp; Vid Kraken" />
+        app:title="Addon &amp; Downloader" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -42,7 +42,7 @@
                     style="@style/Widget.YtUploader.SectionLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="VID KRAKEN DOWNLOADER" />
+                    android:text="DOWNLOADER VIDEO YOUTUBE" />
 
                 <TextView
                     style="@style/Widget.YtUploader.FieldLabel"
@@ -57,13 +57,6 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:text="Unduh Video YouTube" />
-                <com.google.android.material.button.MaterialButton
-                    android:id="@+id/manualUploadButton"
-                    style="@style/Widget.YtUploader.Button.Tonal"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:text="Upload Manual" />
             </LinearLayout>
 
             <!-- Katalog Filter -->

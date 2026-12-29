@@ -32,7 +32,6 @@ import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
-import org.json.JSONArray
 
 class SettingsActivity : AppCompatActivity() {
 
@@ -72,7 +71,6 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var saveTokenButton: Button
     private lateinit var versionInfo: TextView
     private lateinit var checkUpdateButton: Button
-    private lateinit var fgServiceButton: Button
     private lateinit var oauthClientIdInput: EditText
     private lateinit var getRefreshTokenButton: Button
     private lateinit var refreshTokenInput: EditText
@@ -85,9 +83,6 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var checkVidKrakenButton: Button
     private lateinit var vidKrakenStatusText: TextView
     private lateinit var dlcApiKeyInput: EditText
-    private lateinit var titleTemplateInput: EditText
-    private lateinit var saveTitleTemplateButton: Button
-    private lateinit var titleTemplateContainer: LinearLayout
     private lateinit var addonSaveButton: Button
     private lateinit var themeToggleButton: Button
 
@@ -140,7 +135,6 @@ class SettingsActivity : AppCompatActivity() {
         saveTokenButton = findViewById(R.id.saveTokenButton)
         versionInfo = findViewById(R.id.versionInfo)
         checkUpdateButton = findViewById(R.id.checkUpdateButton)
-        fgServiceButton = findViewById(R.id.fgServiceButton)
         oauthClientIdInput = findViewById(R.id.oauthClientIdInput)
         getRefreshTokenButton = findViewById(R.id.getRefreshTokenButton)
         refreshTokenInput = findViewById(R.id.refreshTokenInput)
@@ -153,9 +147,6 @@ class SettingsActivity : AppCompatActivity() {
         checkVidKrakenButton = findViewById(R.id.checkVidKrakenButton)
         vidKrakenStatusText = findViewById(R.id.vidKrakenStatusText)
         dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
-        titleTemplateInput = findViewById(R.id.titleTemplateInput)
-        saveTitleTemplateButton = findViewById(R.id.saveTitleTemplateButton)
-        titleTemplateContainer = findViewById(R.id.titleTemplateContainer)
         addonSaveButton = findViewById(R.id.addonSaveButton)
         themeToggleButton = findViewById(R.id.themeToggleButton)
 
@@ -182,8 +173,6 @@ class SettingsActivity : AppCompatActivity() {
         )
         streamApiKeyInput.setText(prefs.getString("addon_stream_api_key", "").orEmpty())
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
-        titleTemplateInput.setText(AccountPrefs.get(this).getString("title_template", "").orEmpty())
-        refreshTitleTemplates()
 
         val savedFormat = VidKrakenApi.normalizeFormat(prefs.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT))
         val formatIndex = VidKrakenApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
@@ -214,12 +203,10 @@ class SettingsActivity : AppCompatActivity() {
         checkUpdateButton.setOnClickListener {
             lifecycleScope.launch { AutoUpdater.check(this@SettingsActivity, manual = true) }
         }
-        fgServiceButton.setOnClickListener { toggleForegroundService() }
         getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
         checkVidKrakenButton.setOnClickListener { checkVidKrakenAccount() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
-        saveTitleTemplateButton.setOnClickListener { saveTitleTemplate() }
         themeToggleButton.setOnClickListener {
             val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
             val now = prefs.getBoolean("dark_mode", false)
@@ -365,23 +352,6 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
-    private fun toggleForegroundService() {
-        val intent = Intent(this, UploadForegroundService::class.java)
-        if (fgServiceButton.text.toString().contains("Nonaktifkan")) {
-            stopService(intent)
-            fgServiceButton.text = "Aktifkan mode 24 jam"
-            Toast.makeText(this, "Mode 24 jam dimatikan", Toast.LENGTH_SHORT).show()
-        } else {
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                startForegroundService(intent)
-            } else {
-                startService(intent)
-            }
-            fgServiceButton.text = "Nonaktifkan mode 24 jam"
-            Toast.makeText(this, "Mode 24 jam aktif", Toast.LENGTH_SHORT).show()
-        }
-    }
-
     private val defaultOAuthClientId = "478683413695-f49nrhq4ef8dhaingnjp6q7calhiviom.apps.googleusercontent.com"
 
     private fun startRefreshTokenFlow() {
@@ -434,96 +404,6 @@ class SettingsActivity : AppCompatActivity() {
         Toast.makeText(this, "Akun MediaFire disimpan", Toast.LENGTH_SHORT).show()
     }
 
-    private fun loadTitleTemplates(): List<String> {
-        val raw = AccountPrefs.get(this).getString("title_templates", "[]").orEmpty()
-        val list = mutableListOf<String>()
-        try {
-            val arr = JSONArray(raw)
-            for (i in 0 until arr.length()) list.add(arr.getString(i))
-        } catch (_: Exception) {
-        }
-        return list
-    }
-
-    private fun saveTitleTemplates(list: List<String>) {
-        val arr = JSONArray()
-        for (item in list) arr.put(item)
-        AccountPrefs.get(this).edit()
-            .putString("title_templates", arr.toString()).apply()
-    }
-
-    private fun refreshTitleTemplates() {
-        titleTemplateContainer.removeAllViews()
-        val templates = loadTitleTemplates()
-        val density = resources.displayMetrics.density
-        if (templates.isEmpty()) {
-            titleTemplateContainer.addView(TextView(this).apply {
-                text = "Belum ada template judul tersimpan."
-                textSize = 12f
-                setTextColor(getColor(R.color.text_muted))
-            })
-            return
-        }
-        templates.forEachIndexed { idx, text ->
-            val row = LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = android.view.Gravity.CENTER_VERTICAL
-                setBackgroundResource(R.drawable.bg_input)
-                val p = (10 * density).toInt()
-                setPadding(p, p, p, p)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (8 * density).toInt() }
-            }
-            row.addView(TextView(this).apply {
-                this.text = text.take(120)
-                textSize = 12f
-                setTextColor(getColor(R.color.text))
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-            val delBtn = com.google.android.material.button.MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
-                this.text = "Hapus"
-                isAllCaps = false
-                textSize = 11f
-                setTextColor(getColor(R.color.danger))
-                minHeight = 0
-                minimumHeight = 0
-                val padH = (10 * density).toInt()
-                val padV = (4 * density).toInt()
-                setPadding(padH, padV, padH, padV)
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { marginStart = (8 * density).toInt() }
-                setOnClickListener {
-                    val updated = loadTitleTemplates().toMutableList()
-                    if (idx in updated.indices) {
-                        updated.removeAt(idx)
-                        saveTitleTemplates(updated)
-                        refreshTitleTemplates()
-                    }
-                }
-            }
-            row.addView(delBtn)
-            titleTemplateContainer.addView(row)
-        }
-    }
-
-    private fun saveTitleTemplate() {
-        val t = titleTemplateInput.text.toString().trim()
-        if (t.isEmpty()) {
-            Toast.makeText(this, "Template judul kosong", Toast.LENGTH_SHORT).show()
-            return
-        }
-        val list = loadTitleTemplates().toMutableList()
-        list.add(t)
-        saveTitleTemplates(list)
-        titleTemplateInput.setText("")
-        refreshTitleTemplates()
-        Toast.makeText(this, "Template judul disimpan", Toast.LENGTH_SHORT).show()
-    }
-
     private fun saveAddonConfig() {
         val selectedFormat = VidKrakenApi.SUPPORTED_FORMATS.getOrElse(
             vidKrakenFormatSpinner.selectedItemPosition
@@ -541,10 +421,7 @@ class SettingsActivity : AppCompatActivity() {
             .putString("vidkraken_format", selectedFormat)
             .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
             .apply()
-        AccountPrefs.get(this).edit()
-            .putString("title_template", titleTemplateInput.text.toString().trim())
-            .apply()
-        Toast.makeText(this, "Konfigurasi MineID & Vid Kraken disimpan ($selectedFormat)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Konfigurasi MineID & Downloader disimpan ($selectedFormat)", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveSafelinkToken() {

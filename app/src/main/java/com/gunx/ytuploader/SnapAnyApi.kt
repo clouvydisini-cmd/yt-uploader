@@ -306,32 +306,88 @@ object SnapAnyApi {
         val chosenFormat = normalizeFormat(format)
 
         if (isYouTubeUrl(cleanUrl)) {
-            onProgress("Mengambil metadata video lewat SnapAny...")
-            val result = extract(cleanUrl, locale)
-            val chosen = (pickVideo(result, chosenFormat)
-                ?: result.videos.firstOrNull())
-                ?: throw ApiException(404, "Tidak ada varian video yang tersedia dari SnapAny.")
+            var lastErr: Exception? = null
+            // Coba dua kali: bila link hasil ekstraksi ditolak (403/kedaluwarsa), ambil link baru.
+            repeat(2) { attempt ->
+                onProgress("Mengambil metadata video lewat SnapAny...")
+                val result = try {
+                    extract(cleanUrl, locale)
+                } catch (e: Exception) {
+                    lastErr = e
+                    return@repeat
+                }
 
-            val targetUrl = chosen.url.takeIf { it.isNotEmpty() } ?: chosen.proxyUrl
-            if (targetUrl.isEmpty()) throw ApiException(404, "URL video kosong dari SnapAny.")
+                if (isAudioFormat(chosenFormat)) {
+                    val audio = result.audio
+                    val audioCandidates = listOfNotNull(
+                        audio?.proxyUrl?.takeIf { it.isNotBlank() },
+                        audio?.url?.takeIf { it.isNotBlank() },
+                        result.videos.firstOrNull()?.audioProxyUrl?.takeIf { it.isNotBlank() },
+                        result.videos.firstOrNull()?.audioUrl?.takeIf { it.isNotBlank() }
+                    ).distinct()
+                    if (audioCandidates.isNotEmpty()) {
+                        onProgress("Mengunduh audio...")
+                        try {
+                            downloadToFile(audioCandidates.first(), audioCandidates.drop(1).firstOrNull(), dest) { loaded, total ->
+                                if (total > 0) onProgress("Mengunduh audio ${loaded * 100 / total}%")
+                                else onProgress("Mengunduh audio ${formatSize(loaded)}...")
+                            }
+                            return@withContext SnapDownloadResult(
+                                file = dest,
+                                title = result.title.ifBlank { "Audio YouTube" },
+                                actualFormat = chosenFormat,
+                                site = result.site.ifBlank { null },
+                                duration = result.duration
+                            )
+                        } catch (e: Exception) {
+                            lastErr = e
+                        }
+                    }
+                }
 
-            val ext = chosen.ext.takeIf { it.isNotEmpty() } ?: extensionForFormat(chosenFormat)
-            val actualDest = if (dest.extension.isEmpty() && !dest.name.contains('.')) {
-                File(dest.parentFile, "${result.title.ifBlank { "media" }}.$ext")
-            } else dest
+                val chosen = pickVideo(result, chosenFormat) ?: result.videos.firstOrNull()
+                val ordered = buildList {
+                    chosen?.let { add(it) }
+                    result.videos.forEach { v ->
+                        if (chosen == null || v.url != chosen.url || v.proxyUrl != chosen.proxyUrl) add(v)
+                    }
+                }.distinctBy { it.url + "|" + it.proxyUrl + "|" + it.quality }
 
-            onProgress("Mengunduh video ${chosen.qualityLabel ?: chosen.quality ?: "best"}...")
-            downloadToFile(targetUrl, chosen.proxyUrl.takeIf { it.isNotEmpty() }, actualDest) { loaded, total ->
-                if (total > 0) onProgress("Mengunduh video ${loaded * 100 / total}%")
-                else onProgress("Mengunduh video ${formatSize(loaded)}...")
+                if (ordered.isEmpty()) {
+                    lastErr = ApiException(404, "Tidak ada varian video yang tersedia dari SnapAny.")
+                    return@repeat
+                }
+
+                for (variant in ordered) {
+                    // Coba URL proxy dulu (tidak terikat IP perangkat), lalu URL langsung.
+                    val urls = listOf(variant.proxyUrl, variant.url)
+                        .filter { it.isNotBlank() }.distinct()
+                    if (urls.isEmpty()) continue
+                    val label = variant.qualityLabel.ifBlank { variant.quality?.toString() ?: "best" }
+                    val ext = variant.ext.takeIf { it.isNotEmpty() } ?: extensionForFormat(chosenFormat)
+                    val actualDest = if (dest.extension.isEmpty() && !dest.name.contains('.')) {
+                        File(dest.parentFile, "${result.title.ifBlank { "media" }}.$ext")
+                    } else dest
+                    onProgress("Mengunduh video $label...")
+                    try {
+                        downloadToFile(urls.first(), urls.drop(1).firstOrNull(), actualDest) { loaded, total ->
+                            if (total > 0) onProgress("Mengunduh video $label ${loaded * 100 / total}%")
+                            else onProgress("Mengunduh video $label ${formatSize(loaded)}...")
+                        }
+                        return@withContext SnapDownloadResult(
+                            file = actualDest,
+                            title = result.title.ifBlank { "Video YouTube" },
+                            actualFormat = label,
+                            site = result.site.ifBlank { null },
+                            duration = result.duration
+                        )
+                    } catch (e: Exception) {
+                        lastErr = e
+                    }
+                }
+                if (attempt == 0) onProgress("Link ditolak, mencoba ambil link baru...")
             }
-            return@withContext SnapDownloadResult(
-                file = actualDest,
-                title = result.title.ifBlank { "Video YouTube" },
-                actualFormat = chosen.qualityLabel.takeIf { it.isNotEmpty() } ?: chosen.quality?.toString() ?: chosenFormat,
-                site = result.site.ifBlank { null },
-                duration = result.duration
-            )
+            throw lastErr ?: ApiException(403, "Unduh gagal: semua link video ditolak (HTTP 403).")
         }
 
         // URL langsung (.mp4 / .webm / .mov)
@@ -437,39 +493,61 @@ object SnapAnyApi {
 
     /* ---------- Download to file ---------- */
 
-    /** Unduh `url` (dengan fallback) ke berkas `target`. */
+    /** Unduh `url` (dengan fallback) ke berkas `target`, mencoba beberapa variasi header. */
     private suspend fun downloadToFile(url: String, fallbackUrl: String?, target: File, onProgress: ((Long, Long) -> Unit)?) {
-        val candidates = listOfNotNull(url, fallbackUrl)
+        val candidates = listOfNotNull(url, fallbackUrl).filter { it.isNotBlank() }.distinct()
+        val headerSets = listOf(
+            mapOf(
+                "user-agent" to UA,
+                "accept" to "*/*",
+                "accept-language" to "en-US,en;q=0.9",
+                "referer" to REFERER,
+                "origin" to ORIGIN
+            ),
+            mapOf(
+                "user-agent" to UA,
+                "accept" to "*/*",
+                "referer" to REFERER
+            ),
+            mapOf(
+                "user-agent" to UA,
+                "accept" to "*/*"
+            )
+        )
         var lastErr: Exception? = null
         for (u in candidates) {
-            try {
-                val req = Request.Builder().url(u).get()
-                    .header("user-agent", UA)
-                    .header("accept", "*/*")
-                    .header("referer", REFERER)
-                    .build()
-                http.newCall(req).execute().use { res ->
-                    check(res.isSuccessful) { "Unduh gagal (HTTP ${res.code})" }
-                    val body = res.body ?: error("Body kosong")
-                    val total = body.contentLength()
-                    var loaded = 0L
-                    val buf = ByteArray(64 * 1024)
-                    body.byteStream().use { input ->
-                        FileOutputStream(target).use { out ->
-                            while (true) {
-                                val n = input.read(buf)
-                                if (n <= 0) break
-                                out.write(buf, 0, n)
-                                loaded += n
-                                onProgress?.invoke(loaded, total)
+            for (headers in headerSets) {
+                try {
+                    val builder = Request.Builder().url(u).get()
+                    for ((k, v) in headers) builder.header(k, v)
+                    http.newCall(builder.build()).execute().use { res ->
+                        check(res.isSuccessful) {
+                            val host = try { URI(u).host.orEmpty() } catch (_: Exception) { "" }
+                            "Unduh gagal (HTTP ${res.code}${if (host.isNotEmpty()) " dari $host" else ""})"
+                        }
+                        val body = res.body ?: error("Body kosong")
+                        val total = body.contentLength()
+                        var loaded = 0L
+                        val buf = ByteArray(64 * 1024)
+                        body.byteStream().use { input ->
+                            FileOutputStream(target).use { out ->
+                                while (true) {
+                                    val n = input.read(buf)
+                                    if (n <= 0) break
+                                    out.write(buf, 0, n)
+                                    loaded += n
+                                    onProgress?.invoke(loaded, total)
+                                }
                             }
                         }
                     }
+                    if (target.exists() && target.length() > 0L) return // sukses
+                    lastErr = ApiException(0, "File hasil unduh kosong.")
+                    try { target.delete() } catch (_: Exception) { }
+                } catch (e: Exception) {
+                    lastErr = e
+                    try { if (target.exists()) target.delete() } catch (_: Exception) { }
                 }
-                return // sukses
-            } catch (e: Exception) {
-                lastErr = e
-                try { if (target.exists() && target.length() == 0L) target.delete() } catch (_: Exception) { }
             }
         }
         throw lastErr ?: ApiException(0, "Download gagal tanpa keterangan.")
