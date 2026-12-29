@@ -286,6 +286,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val email = prefs.getString("mf_email", "").orEmpty()
         val appId = prefs.getString("mf_app_id", "42511").orEmpty()
+        val savedPassword = prefs.getString("mf_password", "").orEmpty()
         val uri = mfUri
         if (uri == null) {
             statusText.text = "Pilih file dulu"
@@ -295,7 +296,11 @@ class MainActivity : AppCompatActivity() {
             statusText.text = "Atur akun MediaFire di Pengaturan dulu"
             return
         }
-        promptPasswordAndUpload(email, appId, uri)
+        if (savedPassword.isNotEmpty()) {
+            doMediaFireUpload(email, savedPassword, appId, uri)
+        } else {
+            promptPasswordAndUpload(email, appId, uri)
+        }
     }
 
     private fun promptPasswordAndUpload(email: String, appId: String, uri: Uri) {
@@ -309,6 +314,8 @@ class MainActivity : AppCompatActivity() {
                     statusText.text = "Password wajib diisi"
                     return@setPositiveButton
                 }
+                getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                    .putString("mf_password", password).apply()
                 doMediaFireUpload(email, password, appId, uri)
             }
             .setNegativeButton("Batal", null)

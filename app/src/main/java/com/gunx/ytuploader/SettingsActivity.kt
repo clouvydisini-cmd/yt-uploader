@@ -63,6 +63,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var loginStatus: TextView
     private lateinit var loginShaInfo: TextView
     private lateinit var mfEmailInput: EditText
+    private lateinit var mfPasswordInput: EditText
     private lateinit var mfAppIdInput: EditText
     private lateinit var mfSaveButton: Button
     private lateinit var apiTokenInput: EditText
@@ -125,6 +126,7 @@ class SettingsActivity : AppCompatActivity() {
         loginShaInfo = findViewById(R.id.loginShaInfo)
         loginShaInfo.text = "Jika login gagal UNREGISTERED_ON_API_CONSOLE: daftarkan SHA-1 DCF995C75043AC3683BABDD1841C3CEB1D46AA7E dan paket com.gunx.ytuploader di Google Cloud Console (OAuth Android)."
         mfEmailInput = findViewById(R.id.mfEmailInput)
+        mfPasswordInput = findViewById(R.id.mfPasswordInput)
         mfAppIdInput = findViewById(R.id.mfAppIdInput)
         mfSaveButton = findViewById(R.id.mfSaveButton)
         apiTokenInput = findViewById(R.id.apiTokenInput)
@@ -155,6 +157,7 @@ class SettingsActivity : AppCompatActivity() {
 
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         mfEmailInput.setText(prefs.getString("mf_email", "").orEmpty())
+        mfPasswordInput.setText(prefs.getString("mf_password", "").orEmpty())
         mfAppIdInput.setText(prefs.getString("mf_app_id", "42511").orEmpty())
         apiTokenInput.setText(prefs.getString("safelink_api_token", "").orEmpty())
         oauthClientIdInput.setText(prefs.getString("oauth_client_id", "").orEmpty())
@@ -398,12 +401,14 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun saveMf() {
         val email = mfEmailInput.text.toString().trim()
+        val password = mfPasswordInput.text.toString()
         val appId = mfAppIdInput.text.toString().trim().ifEmpty { "42511" }
         getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
             .putString("mf_email", email)
+            .putString("mf_password", password)
             .putString("mf_app_id", appId)
             .apply()
-        Toast.makeText(this, "Akun MediaFire disimpan (password tidak disimpan)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Akun MediaFire disimpan", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveAddonConfig() {

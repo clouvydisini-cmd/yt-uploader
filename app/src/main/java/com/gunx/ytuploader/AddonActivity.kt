@@ -13,6 +13,9 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.Spinner
 import android.widget.TextView
+import android.widget.ImageView
+import android.widget.RadioButton
+import android.widget.ScrollView
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
@@ -263,11 +266,62 @@ class AddonActivity : AppCompatActivity() {
     }
 
     private fun showThumbnailPicker(item: AddonItem, options: List<String>, hasDirectPackage: Boolean) {
-        val labels = options.mapIndexed { i, _ -> "Gambar ${i + 1}" }.toTypedArray()
+        val density = resources.displayMetrics.density
+        val scrollView = ScrollView(this)
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            val p = (12 * density).toInt()
+            setPadding(p, p, p, p)
+        }
+        scrollView.addView(container)
+
+        val radioButtons = mutableListOf<RadioButton>()
         var selected = 0
+
+        fun updateSelection(newSelected: Int) {
+            selected = newSelected
+            radioButtons.forEachIndexed { idx, rb -> rb.isChecked = (idx == selected) }
+        }
+
+        options.forEachIndexed { index, url ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = android.view.Gravity.CENTER_VERTICAL
+                val lp = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = (10 * density).toInt() }
+                layoutParams = lp
+                isClickable = true
+                setOnClickListener { updateSelection(index) }
+            }
+            val rb = RadioButton(this).apply {
+                text = "Gambar ${index + 1}"
+                isChecked = (index == 0)
+            }
+            radioButtons.add(rb)
+            val iv = ImageView(this).apply {
+                val size = (120 * density).toInt()
+                layoutParams = LinearLayout.LayoutParams(size, (size * 9 / 16))
+                    .apply { marginStart = (8 * density).toInt() }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+                setBackgroundColor(android.graphics.Color.DKGRAY)
+            }
+            row.addView(rb)
+            row.addView(iv)
+            container.addView(row)
+
+            lifecycleScope.launch(Dispatchers.IO) {
+                val bmp = downloadBitmap(url)
+                if (bmp != null) {
+                    withContext(Dispatchers.Main) { iv.setImageBitmap(bmp) }
+                }
+            }
+        }
+
         AlertDialog.Builder(this)
             .setTitle("Pilih thumbnail")
-            .setSingleChoiceItems(labels, 0) { _, which -> selected = which }
+            .setView(scrollView)
             .setPositiveButton("Pakai ini") { _, _ ->
                 val chosen = options[selected]
                 if (hasDirectPackage) {
@@ -280,6 +334,18 @@ class AddonActivity : AppCompatActivity() {
             .show()
     }
 
+    private fun downloadBitmap(url: String): android.graphics.Bitmap? {
+        return try {
+            val req = okhttp3.Request.Builder().url(url).build()
+            okhttp3.OkHttpClient().newCall(req).execute().use { resp ->
+                if (!resp.isSuccessful) return null
+                resp.body?.byteStream()?.use { android.graphics.BitmapFactory.decodeStream(it) }
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun askMediaFirePassword(item: AddonItem, selectedThumbUrl: String? = null) {
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val email = prefs.getString("mf_email", "").orEmpty().trim()
@@ -288,13 +354,18 @@ class AddonActivity : AppCompatActivity() {
             Toast.makeText(this, "Email MediaFire belum diatur", Toast.LENGTH_SHORT).show()
             return
         }
+        val savedPassword = prefs.getString("mf_password", "").orEmpty()
+        if (savedPassword.isNotEmpty()) {
+            scheduleAddon(item, email, savedPassword, selectedThumbUrl)
+            return
+        }
         val input = EditText(this).apply {
             hint = "Password MediaFire"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
         }
         AlertDialog.Builder(this)
             .setTitle("Password MediaFire")
-            .setMessage("Dipakai untuk upload file paket ${item.packageFileName} ke MediaFire. Password tidak disimpan.")
+            .setMessage("Dipakai untuk upload file paket ${item.packageFileName} ke MediaFire. Password akan disimpan di app.")
             .setView(input)
             .setPositiveButton("Proses") { _, _ ->
                 val password = input.text.toString()
@@ -302,6 +373,8 @@ class AddonActivity : AppCompatActivity() {
                     statusText.text = "Password MediaFire wajib diisi."
                     return@setPositiveButton
                 }
+                getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                    .putString("mf_password", password).apply()
                 scheduleAddon(item, email, password, selectedThumbUrl)
             }
             .setNegativeButton("Batal", null)

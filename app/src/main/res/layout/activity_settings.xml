@@ -236,7 +236,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Email MediaFire (password tidak disimpan)" />
+                    android:text="Email MediaFire" />
 
                 <EditText
                     android:id="@+id/mfEmailInput"
@@ -245,6 +245,22 @@
                     android:layout_marginTop="4dp"
                     android:hint="email@contoh.com"
                     android:inputType="textEmailAddress"
+                    android:singleLine="true" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Password MediaFire (disimpan di app)" />
+
+                <EditText
+                    android:id="@+id/mfPasswordInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="password MediaFire"
+                    android:inputType="textPassword"
                     android:singleLine="true" />
 
                 <TextView
