@@ -162,6 +162,16 @@ class DashboardActivity : AppCompatActivity() {
             setTextColor(getColor(R.color.text_muted))
             setPadding(0, (4 * density).toInt(), 0, 0)
         })
+        val clicks = v.safelinkClicks
+        if (clicks >= 0) {
+            val ratio = if (views > 0) String.format("%.1f%%", clicks * 100.0 / views) else "-"
+            card.addView(TextView(this).apply {
+                text = "Download (Safelink/MediaFire): $clicks  •  Rasio download/tayangan: $ratio"
+                textSize = 11f
+                setTextColor(getColor(R.color.text_muted))
+                setPadding(0, (2 * density).toInt(), 0, 0)
+            })
+        }
 
         if (!v.shortlink.isNullOrBlank()) {
             card.addView(TextView(this).apply {
@@ -184,7 +194,7 @@ class DashboardActivity : AppCompatActivity() {
                 R.id.nav_dashboard -> Intent(this, DashboardActivity::class.java)
                 R.id.nav_status -> Intent(this, StatusActivity::class.java)
                 R.id.nav_addon -> Intent(this, AddonActivity::class.java)
-                R.id.nav_watermark -> Intent(this, WatermarkActivity::class.java)
+                R.id.nav_watermark -> Intent(this, TemplateHubActivity::class.java)
                 R.id.nav_description -> Intent(this, DescriptionActivity::class.java)
                 else -> null
             } ?: return@setOnItemSelectedListener false
