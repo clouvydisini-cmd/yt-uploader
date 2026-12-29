@@ -12,6 +12,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.ProgressBar
 import android.widget.Spinner
+import android.widget.Toast
 import android.widget.TextView
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -533,7 +534,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 preparedThumbFile = null
 
-                UploadSchedule.recordUpload(AccountPrefs.get(this))
+                UploadSchedule.recordUpload(AccountPrefs.get(this@MainActivity))
                 UploadHistory.add(this@MainActivity, title, videoId, addonShortlink)
                 updateScheduleText()
 
