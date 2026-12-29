@@ -33,8 +33,12 @@ class AddonActivity : AppCompatActivity() {
     private lateinit var searchInput: EditText
     private lateinit var categorySpinner: Spinner
     private lateinit var progressBar: ProgressBar
+    private lateinit var loadMoreButton: Button
 
     private var busy = false
+    private val loadedItems = mutableListOf<AddonItem>()
+    private var nextPage = 1
+    private var hasMore = false
 
     private val categoryOptions = listOf(
         "all" to "Semua",
@@ -58,6 +62,7 @@ class AddonActivity : AppCompatActivity() {
         searchInput = findViewById(R.id.searchInput)
         categorySpinner = findViewById(R.id.categorySpinner)
         progressBar = findViewById(R.id.progressBar)
+        loadMoreButton = findViewById(R.id.loadMoreButton)
 
         categorySpinner.adapter = ArrayAdapter(
             this,
@@ -66,6 +71,7 @@ class AddonActivity : AppCompatActivity() {
         )
 
         refreshButton.setOnClickListener { loadAddons() }
+        loadMoreButton.setOnClickListener { loadAddons(append = true) }
         directDownloadButton.setOnClickListener { showDirectVidKrakenDialog() }
         setupBottomNav(R.id.nav_addon)
     }
@@ -78,36 +84,57 @@ class AddonActivity : AppCompatActivity() {
         }
     }
 
-    private fun loadAddons() {
+    private fun loadAddons(append: Boolean = false) {
         if (busy) return
         val query = searchInput.text.toString().trim().takeIf { it.isNotEmpty() }
         val typeFilter = categoryOptions.getOrNull(categorySpinner.selectedItemPosition)?.first ?: "all"
-        statusText.text = "Memuat katalog..."
+        val page = if (append) nextPage else 1
+        if (!append) {
+            loadedItems.clear()
+            nextPage = 1
+            hasMore = false
+            addonList.removeAllViews()
+            loadMoreButton.visibility = View.GONE
+        }
+        // Katalog "Semua" mencampur SkinPack (dibuang), jadi minta lebih banyak per halaman.
+        val pageLimit = if (typeFilter == "all") 60 else 30
+        statusText.text = if (append) "Memuat halaman $page..." else "Memuat katalog..."
         refreshButton.isEnabled = false
+        loadMoreButton.isEnabled = false
         progressBar.visibility = View.VISIBLE
         lifecycleScope.launch {
             try {
-                val items = MediaFireBridge.fetchAddons(
+                val result = MediaFireBridge.fetchAddons(
                     ctx = this@AddonActivity,
                     query = query,
                     typeFilter = typeFilter,
-                    page = 1,
-                    limit = 20
+                    page = page,
+                    limit = pageLimit
                 ) { msg ->
                     runOnUiThread { statusText.text = msg }
                 }
-                showAddons(items)
-                statusText.text = if (items.isEmpty()) {
-                    "Tidak ada item tersedia dengan source video pada filter ini."
+                val fresh = result.items.filter { item -> loadedItems.none { it.id == item.id } }
+                loadedItems.addAll(fresh)
+                nextPage = page + 1
+                hasMore = result.hasMore
+                showAddons(loadedItems)
+                statusText.text = if (loadedItems.isEmpty()) {
+                    if (hasMore) {
+                        "Belum ada item dengan source video di halaman ini. Tekan Muat Lebih Banyak."
+                    } else {
+                        "Tidak ada item tersedia dengan source video pada filter ini."
+                    }
                 } else {
-                    "${items.size} item dengan source video ditemukan. Klik item untuk menjadwalkan."
+                    "${loadedItems.size} item dengan source video ditampilkan. Klik item untuk menjadwalkan."
                 }
             } catch (e: Exception) {
-                addonList.removeAllViews()
+                if (!append) addonList.removeAllViews()
                 statusText.text = "Gagal memuat katalog: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE
                 refreshButton.isEnabled = !busy
+                loadMoreButton.isEnabled = !busy && hasMore
+                loadMoreButton.visibility = if (hasMore) View.VISIBLE else View.GONE
             }
         }
     }
@@ -487,6 +514,7 @@ class AddonActivity : AppCompatActivity() {
 
     private fun setBusy(b: Boolean) {
         refreshButton.isEnabled = !b
+        loadMoreButton.isEnabled = !b && hasMore
         directDownloadButton.isEnabled = !b
         for (i in 0 until addonList.childCount) addonList.getChildAt(i).isEnabled = !b
     }

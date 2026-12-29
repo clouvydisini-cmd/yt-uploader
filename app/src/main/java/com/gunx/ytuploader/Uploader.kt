@@ -101,20 +101,36 @@ object Uploader {
             )
             .toString()
 
-        val initReq = Request.Builder()
-            .url("https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")
-            .header("Authorization", "Bearer $accessToken")
-            .header("X-Upload-Content-Length", size.toString())
-            .header("X-Upload-Content-Type", mime)
-            .post(metadata.toRequestBody(JSON))
-            .build()
-
-        val uploadUrl = client.newCall(initReq).execute().use { resp ->
-            if (!resp.isSuccessful) {
-                throw UploadException("Gagal memulai upload (HTTP ${resp.code}): ${resp.body?.string().orEmpty()}")
+        // Coba beberapa host resmi Google bila DNS host utama gagal di jaringan seluler.
+        val hosts = listOf("www.googleapis.com", "youtube.googleapis.com", "googleapis.com")
+        var uploadUrl: String? = null
+        var lastNetError: Exception? = null
+        for (host in hosts) {
+            val initReq = Request.Builder()
+                .url("https://$host/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")
+                .header("Authorization", "Bearer $accessToken")
+                .header("X-Upload-Content-Length", size.toString())
+                .header("X-Upload-Content-Type", mime)
+                .post(metadata.toRequestBody(JSON))
+                .build()
+            try {
+                uploadUrl = client.newCall(initReq).execute().use { resp ->
+                    if (!resp.isSuccessful) {
+                        throw UploadException("Gagal memulai upload (HTTP ${resp.code}): ${resp.body?.string().orEmpty()}")
+                    }
+                    resp.header("Location") ?: throw UploadException("Server tidak memberi alamat upload")
+                }
+                break
+            } catch (e: java.net.UnknownHostException) {
+                lastNetError = e
+            } catch (e: java.net.ConnectException) {
+                lastNetError = e
             }
-            resp.header("Location") ?: throw UploadException("Server tidak memberi alamat upload")
         }
+        val finalUploadUrl: String = uploadUrl ?: throw UploadException(
+            "Tidak bisa terhubung ke server YouTube (${lastNetError?.message.orEmpty()}). " +
+                "Periksa koneksi internet, nanti antrian dicoba lagi otomatis."
+        )
 
         val body = object : RequestBody() {
             override fun contentType(): MediaType? = mime.toMediaTypeOrNull()
@@ -140,7 +156,7 @@ object Uploader {
         }
 
         val putReq = Request.Builder()
-            .url(uploadUrl)
+            .url(finalUploadUrl)
             .header("Authorization", "Bearer $accessToken")
             .put(body)
             .build()

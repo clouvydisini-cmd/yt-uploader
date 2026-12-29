@@ -99,7 +99,12 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             scheduleNext(ctx)
             return Result.success()
         } catch (e: Exception) {
-            notify(ctx, "Gagal upload ${item.title}: ${e.message.orEmpty()}")
+            val reason = if (e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException) {
+                "tidak ada koneksi internet / DNS gagal. Antrian dicoba lagi otomatis."
+            } else {
+                e.message.orEmpty()
+            }
+            notify(ctx, "Gagal upload ${item.title}: $reason")
             return Result.retry()
         }
     }

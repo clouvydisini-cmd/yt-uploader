@@ -46,6 +46,8 @@ data class AddonItem(
     val videoIsYouTube: Boolean get() = VidKrakenApi.isYouTubeUrl(videoUrl)
 }
 
+data class AddonPage(val items: List<AddonItem>, val hasMore: Boolean)
+
 /**
  * Penghubung daftar DLC (MineID API / custom JSON list) dengan Vid Kraken Video Downloader API v2.
  *
@@ -125,16 +127,16 @@ object MediaFireBridge {
         page: Int = 1,
         limit: Int = 20,
         onStatus: ((String) -> Unit)? = null
-    ): List<AddonItem> = withContext(Dispatchers.IO) {
+    ): AddonPage = withContext(Dispatchers.IO) {
         val cfg = config(ctx)
         if (cfg.listUrl.isNotBlank()) {
             onStatus?.invoke("Memuat dari URL daftar custom...")
-            return@withContext fetchFromCustomListUrl(cfg)
+            return@withContext AddonPage(fetchFromCustomListUrl(cfg), hasMore = false)
         }
 
         val mineIdType = typeFilter?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "all" }
         onStatus?.invoke("Memuat katalog MineID...")
-        val summaries = MineIdClient.catalog(
+        val allSummaries = MineIdClient.catalog(
             baseUrl = cfg.dlcBaseUrl,
             apiKey = cfg.dlcApiKey,
             query = query,
@@ -146,11 +148,17 @@ object MediaFireBridge {
             page = page,
             limit = limit
         )
-        if (summaries.isEmpty()) return@withContext emptyList()
+        val hasMore = allSummaries.size >= limit
+        // Katalog "Semua" juga berisi SkinPack; hanya proses kategori yang didukung.
+        val summaries = allSummaries.filter { s ->
+            val raw = firstNonBlank(s.packType, s.type, s.category)
+            raw != null && normalizeCategory(raw) != null
+        }
+        if (summaries.isEmpty()) return@withContext AddonPage(emptyList(), hasMore)
 
         onStatus?.invoke("Mengambil detail & source video (${summaries.size} item)...")
-        val gate = Semaphore(4)
-        coroutineScope {
+        val gate = Semaphore(6)
+        val items = coroutineScope {
             summaries.map { summary ->
                 async {
                     gate.withPermit {
@@ -166,6 +174,7 @@ object MediaFireBridge {
                 }
             }.awaitAll().filterNotNull()
         }
+        AddonPage(items, hasMore)
     }
 
     private fun fetchFromCustomListUrl(cfg: BridgeConfig): List<AddonItem> {
