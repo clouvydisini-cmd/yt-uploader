@@ -19,6 +19,7 @@ class LogActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
         toolbar.setNavigationOnClickListener { finish() }
 
         logText = findViewById(R.id.logText)

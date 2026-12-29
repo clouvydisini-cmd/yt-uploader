@@ -80,8 +80,8 @@
 
     <style name="Widget.YtUploader.Toolbar" parent="Widget.Material3.Toolbar">
         <item name="android:background">@color/nav_bg</item>
-        <item name="titleTextColor">@color/text</item>
-        <item name="subtitleTextColor">@color/text_muted</item>
+        <item name="titleTextColor">#FFFFFF</item>
+        <item name="subtitleTextColor">#DBEAFE</item>
     </style>
 
     <style name="Widget.YtUploader.Card" parent="">

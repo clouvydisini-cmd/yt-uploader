@@ -26,6 +26,7 @@ class DescriptionActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
 
         val input = findViewById<EditText>(R.id.hashtagInput)
         val seed = findViewById<EditText>(R.id.descSeedInput)
@@ -174,7 +175,6 @@ class DescriptionActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.top_menu, menu)
         return true
     }
 

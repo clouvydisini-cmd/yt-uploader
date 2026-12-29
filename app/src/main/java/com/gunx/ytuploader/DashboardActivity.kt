@@ -31,6 +31,7 @@ class DashboardActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
 
         scheduleText = findViewById(R.id.scheduleText)
         uploadCountText = findViewById(R.id.uploadCountText)
@@ -205,7 +206,6 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.top_menu, menu)
         return true
     }
 

@@ -173,18 +173,12 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     private fun buildDescription(desc: String, shortlink: String?, template: String, keyword: String): String {
         val parts = mutableListOf<String>()
         if (desc.isNotBlank()) parts.add(desc.trim())
-        if (shortlink != null && shortlink.isNotBlank()) parts.add(shortlink)
+        if (shortlink != null && shortlink.isNotBlank()) parts.add(shortlink.trim())
         val tmpl = template.trim()
-        if (tmpl.isNotBlank()) {
-            val line = if (tmpl.contains("{link}")) tmpl.replace("{link}", shortlink ?: "") else tmpl
-            if (line.isNotBlank()) parts.add(line)
-        }
-        val base = parts.joinToString("\n")
+        if (tmpl.isNotBlank()) parts.add(tmpl)
         val tags = HashtagGenerator.generate(keyword).joinToString(" ")
-        val result = if (tags.isNotBlank()) {
-            if (base.isBlank()) tags else base.trimEnd() + "\n" + tags
-        } else base
-        return result.take(4990)
+        if (tags.isNotBlank()) parts.add(tags)
+        return parts.joinToString("\n").take(4990)
     }
 
     private fun mimeFor(name: String): String {

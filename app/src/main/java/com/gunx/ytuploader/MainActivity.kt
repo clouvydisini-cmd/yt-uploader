@@ -139,6 +139,7 @@ class MainActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
 
         statusText = findViewById(R.id.statusText)
         titleInput = findViewById(R.id.titleInput)
@@ -692,7 +693,6 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.top_menu, menu)
         return true
     }
 

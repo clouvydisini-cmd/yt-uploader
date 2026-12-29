@@ -11,6 +11,7 @@ class TemplateHubActivity : AppCompatActivity() {
         setContentView(R.layout.activity_template_hub)
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
         findViewById<android.widget.Button>(R.id.wmButton).setOnClickListener {
             startActivity(Intent(this, WatermarkActivity::class.java))
         }

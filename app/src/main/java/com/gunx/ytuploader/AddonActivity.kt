@@ -58,6 +58,7 @@ class AddonActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
 
         addonList = findViewById(R.id.addonList)
         statusText = findViewById(R.id.statusText)
@@ -710,7 +711,6 @@ class AddonActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.top_menu, menu)
         return true
     }
 

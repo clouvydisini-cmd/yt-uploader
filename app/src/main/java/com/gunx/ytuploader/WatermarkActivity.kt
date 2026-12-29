@@ -69,6 +69,7 @@ class WatermarkActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
 
         findViewById<Button>(R.id.addWmButton).setOnClickListener {
             pickLauncher.launch(arrayOf("image/*"))
@@ -392,7 +393,6 @@ class WatermarkActivity : AppCompatActivity() {
     }
 
     override fun onCreateOptionsMenu(menu: android.view.Menu): Boolean {
-        menuInflater.inflate(R.menu.top_menu, menu)
         return true
     }
 

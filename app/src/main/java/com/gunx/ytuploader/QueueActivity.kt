@@ -25,6 +25,7 @@ class QueueActivity : AppCompatActivity() {
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
         toolbar.setNavigationOnClickListener { finish() }
 
         queueList = findViewById(R.id.queueList)

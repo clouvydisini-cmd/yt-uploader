@@ -19,6 +19,7 @@ class StatusActivity : AppCompatActivity() {
         setContentView(R.layout.activity_status)
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
+        Sidebar.setup(this)
         queueList = findViewById(R.id.queueList)
         historyList = findViewById(R.id.historyList)
         queueEmpty = findViewById(R.id.queueEmpty)
