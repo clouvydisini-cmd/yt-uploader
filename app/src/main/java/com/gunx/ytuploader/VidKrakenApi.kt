@@ -109,14 +109,21 @@ object VidKrakenApi {
     )
 
     fun normalizeBaseUrl(raw: String?): String {
-        val cleaned = raw.orEmpty().trim().trimEnd('/')
+        var cleaned = raw.orEmpty().trim().trimEnd('/')
         if (cleaned.isEmpty()) return DEFAULT_BASE_URL
-        return cleaned
-            .removeSuffix("/download")
-            .removeSuffix("/info")
-            .removeSuffix("/me")
-            .trimEnd('/')
-            .ifEmpty { DEFAULT_BASE_URL }
+        if (!cleaned.startsWith("http://") && !cleaned.startsWith("https://")) {
+            cleaned = "https://$cleaned"
+        }
+        for (suffix in listOf("/download", "/info", "/me")) {
+            if (cleaned.endsWith(suffix)) cleaned = cleaned.removeSuffix(suffix).trimEnd('/')
+        }
+        val v2 = "/api/v2"
+        val idx = cleaned.indexOf(v2)
+        return if (idx >= 0) {
+            cleaned.substring(0, idx + v2.length)
+        } else {
+            cleaned.trimEnd('/') + v2
+        }
     }
 
     fun normalizeFormat(raw: String?): String {
@@ -634,7 +641,12 @@ object VidKrakenApi {
             "TOO_MANY_PENDING" -> "Terlalu banyak antrian job Vid Kraken (maks 100 pending)."
             "VIDEO_NOT_FOUND" -> "Video tidak ditemukan (private, terhapus, atau ID salah)."
             "INVALID_REQUEST" -> "Request tidak valid: $apiMsg"
-            else -> if (details.isNotBlank()) "$apiMsg ($details)" else apiMsg
+            else -> when {
+                status == 404 && json == null ->
+                    "Endpoint tidak ditemukan (HTTP 404). Pastikan Base URL Vid Kraken benar, misalnya https://vidkraken.com/api/v2"
+                details.isNotBlank() -> "$apiMsg ($details)"
+                else -> apiMsg
+            }
         }
         return ApiException(code, status, "Vid Kraken [$code]: $friendly", retryAfter)
     }
