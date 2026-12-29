@@ -200,7 +200,7 @@ class MainActivity : AppCompatActivity() {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1001)
         }
-        setupBottomNav(R.id.nav_upload)
+        setupBottomNav(R.id.nav_status)
     }
 
     override fun onResume() {
@@ -209,7 +209,7 @@ class MainActivity : AppCompatActivity() {
         refreshWatermarkSpinner()
         refreshTemplateSpinner()
         updateQueueCount()
-        findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_upload
+        findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_status
     }
 
     private fun updateScheduleText() {
@@ -679,7 +679,7 @@ class MainActivity : AppCompatActivity() {
             if (item.itemId == current) return@setOnItemSelectedListener true
             val intent = when (item.itemId) {
                 R.id.nav_dashboard -> Intent(this, DashboardActivity::class.java)
-                R.id.nav_upload -> Intent(this, MainActivity::class.java)
+                R.id.nav_status -> Intent(this, StatusActivity::class.java)
                 R.id.nav_addon -> Intent(this, AddonActivity::class.java)
                 R.id.nav_watermark -> Intent(this, WatermarkActivity::class.java)
                 R.id.nav_description -> Intent(this, DescriptionActivity::class.java)

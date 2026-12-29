@@ -1,10 +1,13 @@
 package com.gunx.ytuploader
 
 import android.app.Application
+import androidx.appcompat.app.AppCompatDelegate
 
 class YtUploaderApp : Application() {
     override fun onCreate() {
         super.onCreate()
+        val dark = getSharedPreferences("prefs", MODE_PRIVATE).getBoolean("dark_mode", false)
+        AppCompatDelegate.setDefaultNightMode(if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO)
         AppLog.init(this)
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->

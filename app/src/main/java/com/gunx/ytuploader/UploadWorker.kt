@@ -171,14 +171,20 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         File(path).name.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), " ").trim()
 
     private fun buildDescription(desc: String, shortlink: String?, template: String, keyword: String): String {
-        var base = desc
-        if (shortlink != null) {
-            val t = template.ifBlank { "Link download: {link}" }
-            val line = if (t.contains("{link}")) t.replace("{link}", shortlink) else "$t $shortlink"
-            base = if (base.isBlank()) line else base.trimEnd() + "\n\n" + line
+        val parts = mutableListOf<String>()
+        if (desc.isNotBlank()) parts.add(desc.trim())
+        if (shortlink != null && shortlink.isNotBlank()) parts.add(shortlink)
+        val tmpl = template.trim()
+        if (tmpl.isNotBlank()) {
+            val line = if (tmpl.contains("{link}")) tmpl.replace("{link}", shortlink ?: "") else tmpl
+            if (line.isNotBlank()) parts.add(line)
         }
-        base = HashtagGenerator.fillDescription(base, keyword)
-        return base
+        val base = parts.joinToString("\n")
+        val tags = HashtagGenerator.generate(keyword).joinToString(" ")
+        val result = if (tags.isNotBlank()) {
+            if (base.isBlank()) tags else base.trimEnd() + "\n" + tags
+        } else base
+        return result.take(4990)
     }
 
     private fun mimeFor(name: String): String {

@@ -83,7 +83,9 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var checkVidKrakenButton: Button
     private lateinit var vidKrakenStatusText: TextView
     private lateinit var dlcApiKeyInput: EditText
+    private lateinit var titleTemplateInput: EditText
     private lateinit var addonSaveButton: Button
+    private lateinit var themeToggleButton: Button
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
 
@@ -146,7 +148,9 @@ class SettingsActivity : AppCompatActivity() {
         checkVidKrakenButton = findViewById(R.id.checkVidKrakenButton)
         vidKrakenStatusText = findViewById(R.id.vidKrakenStatusText)
         dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
+        titleTemplateInput = findViewById(R.id.titleTemplateInput)
         addonSaveButton = findViewById(R.id.addonSaveButton)
+        themeToggleButton = findViewById(R.id.themeToggleButton)
 
         val formatLabels = VidKrakenApi.SUPPORTED_FORMATS.map { VidKrakenApi.formatLabel(it) }
         vidKrakenFormatSpinner.adapter = ArrayAdapter(
@@ -171,6 +175,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         streamApiKeyInput.setText(prefs.getString("addon_stream_api_key", "").orEmpty())
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
+        titleTemplateInput.setText(prefs.getString("title_template", "").orEmpty())
 
         val savedFormat = VidKrakenApi.normalizeFormat(prefs.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT))
         val formatIndex = VidKrakenApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
@@ -206,6 +211,15 @@ class SettingsActivity : AppCompatActivity() {
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
         checkVidKrakenButton.setOnClickListener { checkVidKrakenAccount() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
+        themeToggleButton.setOnClickListener {
+            val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+            val now = prefs.getBoolean("dark_mode", false)
+            prefs.edit().putBoolean("dark_mode", !now).apply()
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                if (!now) androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES else androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+            )
+            recreate()
+        }
     }
 
     override fun onResume() {
@@ -427,6 +441,7 @@ class SettingsActivity : AppCompatActivity() {
             .putString("addon_stream_api_key", streamApiKeyInput.text.toString().trim())
             .putString("vidkraken_format", selectedFormat)
             .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
+            .putString("title_template", titleTemplateInput.text.toString().trim())
             .apply()
         Toast.makeText(this, "Konfigurasi MineID & Vid Kraken disimpan ($selectedFormat)", Toast.LENGTH_SHORT).show()
     }

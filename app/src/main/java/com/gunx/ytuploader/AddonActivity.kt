@@ -33,6 +33,7 @@ class AddonActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var refreshButton: Button
     private lateinit var directDownloadButton: Button
+    private lateinit var manualUploadButton: Button
     private lateinit var searchInput: EditText
     private lateinit var categorySpinner: Spinner
     private lateinit var progressBar: ProgressBar
@@ -62,6 +63,7 @@ class AddonActivity : AppCompatActivity() {
         statusText = findViewById(R.id.statusText)
         refreshButton = findViewById(R.id.refreshButton)
         directDownloadButton = findViewById(R.id.directDownloadButton)
+        manualUploadButton = findViewById(R.id.manualUploadButton)
         searchInput = findViewById(R.id.searchInput)
         categorySpinner = findViewById(R.id.categorySpinner)
         progressBar = findViewById(R.id.progressBar)
@@ -76,6 +78,7 @@ class AddonActivity : AppCompatActivity() {
         refreshButton.setOnClickListener { loadAddons() }
         loadMoreButton.setOnClickListener { loadAddons(append = true) }
         directDownloadButton.setOnClickListener { showDirectVidKrakenDialog() }
+        manualUploadButton.setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
         setupBottomNav(R.id.nav_addon)
     }
 
@@ -460,7 +463,7 @@ class AddonActivity : AppCompatActivity() {
             val uid = UUID.randomUUID().toString()
             val ext = VidKrakenApi.extensionForFormat(format)
             val isAudio = VidKrakenApi.isAudioFormat(format)
-            val targetDir = File(filesDir, if (isAudio) "downloaded_audio" else "queue_videos").apply { mkdirs() }
+            val targetDir = StoragePaths.video(this@AddonActivity).apply { mkdirs() }
             val outFile = File(targetDir, "$uid.$ext")
             try {
                 val result = VidKrakenApi.downloadAndWait(
@@ -522,7 +525,7 @@ class AddonActivity : AppCompatActivity() {
             val appId = prefs.getString("mf_app_id", "42511").orEmpty().ifBlank { "42511" }
             val safelinkToken = prefs.getString("safelink_api_token", "").orEmpty()
             val uid = UUID.randomUUID().toString()
-            val videoDir = File(filesDir, "queue_videos").apply { mkdirs() }
+            val videoDir = StoragePaths.video(this@AddonActivity).apply { mkdirs() }
             val videoFile = File(videoDir, "$uid.mp4")
             val thumbTmp = File(cacheDir, "addon_thumb_$uid.img")
             val pkgTmp = File(cacheDir, "addon_pkg_$uid.${item.packageExt}")
@@ -603,14 +606,16 @@ class AddonActivity : AppCompatActivity() {
                 }
                 thumbTmp.delete()
 
+                val titleTemplate = prefs.getString("title_template", "").orEmpty()
+                val finalTitle = if (titleTemplate.isNotBlank()) titleTemplate.replace("{nama_addon}", item.title) else item.title
                 val queueItem = QueueItem(
                     videoPath = videoFile.absolutePath,
-                    title = item.title,
+                    title = finalTitle,
                     desc = item.description,
                     privacy = "unlisted",
                     addonLink = mediafireLink,
                     addonShortlink = shortlink,
-                    descTemplate = if (mediafireLink.isNotBlank()) "Link download: {link}" else "",
+                    descTemplate = loadFirstDescTemplate(),
                     thumbPath = thumbPath,
                     watermarkId = addonWatermarkId,
                 )
@@ -618,7 +623,7 @@ class AddonActivity : AppCompatActivity() {
                 UploadWorker.schedule(this@AddonActivity)
                 val next = UploadSchedule.nextSlot()
                 val linkInfo = shortlink ?: mediafireLink.takeIf { it.isNotBlank() } ?: "(tanpa link paket)"
-                statusText.text = "Dijadwalkan: ${item.title}\n" +
+                statusText.text = "Dijadwalkan: $finalTitle\n" +
                     "Ukuran video: ${MineIdClient.formatSize(videoFile.length())}\n" +
                     "Link: $linkInfo\n" +
                     "Antrian: ${UploadQueue.count(this@AddonActivity)}. Slot berikutnya: $next"
@@ -637,6 +642,16 @@ class AddonActivity : AppCompatActivity() {
         }
     }
 
+    private fun loadFirstDescTemplate(): String {
+        return try {
+            val raw = AccountPrefs.get(this).getString("desc_templates", "[]").orEmpty()
+            val arr = org.json.JSONArray(raw)
+            if (arr.length() > 0) arr.getString(0) else ""
+        } catch (_: Exception) {
+            ""
+        }
+    }
+
     private fun downloadAddon(item: AddonItem) {
         if (busy) return
         val url = item.packageUrl
@@ -650,7 +665,7 @@ class AddonActivity : AppCompatActivity() {
         statusText.text = "Mengunduh ${item.packageFileName}..."
         lifecycleScope.launch {
             try {
-                val destDir = File(filesDir, "downloaded_addons").apply { mkdirs() }
+                val destDir = StoragePaths.addon(this@AddonActivity).apply { mkdirs() }
                 val dest = File(destDir, item.packageFileName)
                 MediaFireBridge.downloadPackage(this@AddonActivity, item, dest) { msg ->
                     runOnUiThread { statusText.text = msg }
@@ -682,7 +697,7 @@ class AddonActivity : AppCompatActivity() {
             if (item.itemId == current) return@setOnItemSelectedListener true
             val intent = when (item.itemId) {
                 R.id.nav_dashboard -> Intent(this, DashboardActivity::class.java)
-                R.id.nav_upload -> Intent(this, MainActivity::class.java)
+                R.id.nav_status -> Intent(this, StatusActivity::class.java)
                 R.id.nav_addon -> Intent(this, AddonActivity::class.java)
                 R.id.nav_watermark -> Intent(this, WatermarkActivity::class.java)
                 R.id.nav_description -> Intent(this, DescriptionActivity::class.java)

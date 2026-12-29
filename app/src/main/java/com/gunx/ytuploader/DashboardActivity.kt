@@ -182,7 +182,7 @@ class DashboardActivity : AppCompatActivity() {
             if (item.itemId == current) return@setOnItemSelectedListener true
             val intent = when (item.itemId) {
                 R.id.nav_dashboard -> Intent(this, DashboardActivity::class.java)
-                R.id.nav_upload -> Intent(this, MainActivity::class.java)
+                R.id.nav_status -> Intent(this, StatusActivity::class.java)
                 R.id.nav_addon -> Intent(this, AddonActivity::class.java)
                 R.id.nav_watermark -> Intent(this, WatermarkActivity::class.java)
                 R.id.nav_description -> Intent(this, DescriptionActivity::class.java)

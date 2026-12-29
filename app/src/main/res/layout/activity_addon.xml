@@ -51,6 +51,13 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
                     android:text="Unduh Video YouTube" />
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/manualUploadButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Upload Manual" />
             </LinearLayout>
 
             <!-- Katalog Filter -->
