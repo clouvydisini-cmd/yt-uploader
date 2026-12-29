@@ -17,7 +17,7 @@
         style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:title="Status app:title="Status Upload"amp; Antrian" />
+        app:title="Status &amp; Antrian" />
 
     <ScrollView
         android:layout_width="match_parent"
