@@ -607,7 +607,7 @@ class AddonActivity : AppCompatActivity() {
                 }
                 thumbTmp.delete()
 
-                val titleTemplate = prefs.getString("title_template", "").orEmpty()
+                val titleTemplate = loadFirstTitleTemplate()
                 val finalTitle = if (titleTemplate.isNotBlank()) titleTemplate.replace("{nama_addon}", item.title) else item.title
                 val queueItem = QueueItem(
                     videoPath = videoFile.absolutePath,
@@ -650,6 +650,18 @@ class AddonActivity : AppCompatActivity() {
             if (arr.length() > 0) arr.getString(0) else ""
         } catch (_: Exception) {
             ""
+        }
+    }
+
+    private fun loadFirstTitleTemplate(): String {
+        return try {
+            val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+                .getString("title_templates", "[]").orEmpty()
+            val arr = org.json.JSONArray(raw)
+            if (arr.length() > 0) arr.getString(0) else
+                getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("title_template", "").orEmpty()
+        } catch (_: Exception) {
+            getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("title_template", "").orEmpty()
         }
     }
 

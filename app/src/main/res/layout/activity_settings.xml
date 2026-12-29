@@ -232,6 +232,21 @@
                     android:singleLine="true" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/saveTitleTemplateButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Simpan Template Judul" />
+
+                <LinearLayout
+                    android:id="@+id/titleTemplateContainer"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:orientation="vertical" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/addonSaveButton"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
