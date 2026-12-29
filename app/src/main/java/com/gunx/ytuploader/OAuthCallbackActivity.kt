@@ -83,13 +83,45 @@ class OAuthCallbackActivity : AppCompatActivity() {
                 if (refreshToken.isNotBlank()) {
                     AccountPrefs.get(this@OAuthCallbackActivity).edit().putString("yt_refresh_token", refreshToken).apply()
                 }
-                Toast.makeText(this@OAuthCallbackActivity, "Refresh token tersimpan", Toast.LENGTH_LONG).show()
+                // Ambil nama channel YouTube asli, lalu simpan sebagai akun aktif.
+                if (accessToken.isNotBlank()) {
+                    val (channelId, channelTitle, thumb) = fetchYouTubeChannel(accessToken)
+                    val id = channelId.ifBlank { "yt_${System.currentTimeMillis()}" }
+                    val title = channelTitle.ifBlank { "YouTube" }
+                    AccountManager.setCurrentAccount(this@OAuthCallbackActivity, id, title, "", thumb)
+                    Toast.makeText(this@OAuthCallbackActivity, "Login berhasil: $title", Toast.LENGTH_LONG).show()
+                } else {
+                    Toast.makeText(this@OAuthCallbackActivity, "Refresh token tersimpan", Toast.LENGTH_LONG).show()
+                }
             } catch (e: Exception) {
                 Toast.makeText(this@OAuthCallbackActivity, "Gagal tukar token: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
                 globalPrefs.edit().remove("pkce_verifier").apply()
                 finish()
             }
+        }
+    }
+
+    private fun fetchYouTubeChannel(token: String): Triple<String, String, String> {
+        return try {
+            val client = okhttp3.OkHttpClient()
+            val req = okhttp3.Request.Builder()
+                .url("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                val json = org.json.JSONObject(text)
+                val item = json.optJSONArray("items")?.optJSONObject(0)
+                val id = item?.optString("id").orEmpty()
+                val title = item?.optJSONObject("snippet")?.optString("title").orEmpty()
+                val thumb = item?.optJSONObject("snippet")?.optJSONObject("thumbnails")
+                    ?.optJSONObject("default")?.optString("url").orEmpty()
+                Triple(id, title, thumb)
+            }
+        } catch (e: Exception) {
+            AppLog.log("LOGIN", "Gagal ambil channel: ${e.message.orEmpty()}")
+            Triple("", "", "")
         }
     }
 }

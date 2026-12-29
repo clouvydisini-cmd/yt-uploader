@@ -146,7 +146,10 @@ class SettingsActivity : AppCompatActivity() {
             "Sudah login: ${account?.title ?: "YouTube"}"
         } else "Belum login"
 
-        loginButton.setOnClickListener { doGoogleLogin() }
+        loginButton.setOnClickListener {
+            loginStatus.text = "Membuka browser untuk pilih akun Google..."
+            startRefreshTokenFlow()
+        }
         logoutButton.setOnClickListener {
             AccountManager.logoutCurrent(this)
             loginStatus.text = "Belum login"
@@ -167,6 +170,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         AutoUpdater.resumePendingInstall(this)
+        refreshLoginStatus()
     }
 
     private fun checkVidKrakenAccount() {
@@ -196,6 +200,14 @@ class SettingsActivity : AppCompatActivity() {
                 checkVidKrakenButton.isEnabled = true
             }
         }
+    }
+
+    private fun refreshLoginStatus() {
+        val token = AccountPrefs.get(this).getString("yt_access_token", "").orEmpty()
+        val account = AccountManager.currentAccount(this)
+        loginStatus.text = if (token.isNotEmpty()) {
+            "Sudah login: ${account?.title ?: "YouTube"}"
+        } else "Belum login"
     }
 
     private fun doGoogleLogin() {
@@ -282,7 +294,7 @@ class SettingsActivity : AppCompatActivity() {
             "&code_challenge=${Uri.encode(challenge)}" +
             "&code_challenge_method=S256" +
             "&access_type=offline" +
-            "&prompt=consent"
+            "&prompt=select_account%20consent"
         startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
