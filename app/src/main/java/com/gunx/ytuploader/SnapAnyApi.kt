@@ -10,8 +10,9 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URI
-import java.nio.charset.Charsets
+import java.nio.charset.StandardCharsets
 import java.util.concurrent.TimeUnit
 import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
@@ -51,7 +52,7 @@ object SnapAnyApi {
 
     class ApiException(
         val httpStatus: Int,
-        override val message: String,
+        val message: String,
         val data: Any? = null
     ) : IOException(message)
 
@@ -215,8 +216,8 @@ object SnapAnyApi {
 
     private fun hmacSha256(key: String, data: String): String {
         val mac = Mac.getInstance("HmacSHA256")
-        mac.init(SecretKeySpec(key.toByteArray(Charsets.UTF_8), "HmacSHA256"))
-        return mac.doFinal(data.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
+        mac.init(SecretKeySpec(key.toByteArray(StandardCharsets.UTF_8), "HmacSHA256"))
+        return mac.doFinal(data.toByteArray(StandardCharsets.UTF_8)).joinToString("") { "%02x".format(it) }
     }
 
     private fun buildHeaders(link: String, locale: String): Map<String, String> {
@@ -246,7 +247,7 @@ object SnapAnyApi {
 
         val req = Request.Builder()
             .url("$base/v1/extract/post")
-            .headers(okhttp3.Headers.of(headers))
+            .headers(okhttp3.Headers.Builder().apply { headers.forEach { (k,v) -> add(k,v) } }.build())
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
             .build()
 
@@ -281,8 +282,8 @@ object SnapAnyApi {
         if (q in listOf("best", "")) return list.first()
         if (q.startsWith("audio")) return null
         val wanted = q.removeSuffix("p")
-        return list.find { String(it.qualityLabel).lowercase().removeSuffix("p") == wanted }
-            ?: list.find { String(it.quality).lowercase() == wanted }
+        return list.find { it.qualityLabel.lowercase().removeSuffix("p") == wanted }
+            ?: list.find { it.quality?.toString()?.lowercase() == wanted }
             ?: list.first()
     }
 
@@ -307,10 +308,9 @@ object SnapAnyApi {
         if (isYouTubeUrl(cleanUrl)) {
             onProgress("Mengambil metadata video lewat SnapAny...")
             val result = extract(cleanUrl, locale)
-            val chosen = pickVideo(result, chosenFormat)
-                ?: if (result.audio != null && isAudioFormat(chosenFormat)) null
-                else result.videos.firstOrNull()
-                    ?: throw ApiException(404, "Tidak ada varian video yang tersedia dari SnapAny.")
+            val chosen = (pickVideo(result, chosenFormat)
+                ?: result.videos.firstOrNull())
+                ?: throw ApiException(404, "Tidak ada varian video yang tersedia dari SnapAny.")
 
             val targetUrl = chosen.url.takeIf { it.isNotEmpty() } ?: chosen.proxyUrl
             if (targetUrl.isEmpty()) throw ApiException(404, "URL video kosong dari SnapAny.")
@@ -353,7 +353,7 @@ object SnapAnyApi {
 
     @Suppress("UNCHECKED_CAST")
     private fun parseResult(obj: JSONObject): SnapResult {
-        val medias = (obj.optJSONArray("medias") ?: JSONArray()).mapNotNull { v ->
+        val medias = (obj.optJSONArray("medias") ?: JSONArray()).toList().mapNotNull { v ->
             val o = v as? JSONObject ?: return@mapNotNull null
             normalizeMedia(o)
         }
@@ -378,7 +378,7 @@ object SnapAnyApi {
 
     @Suppress("UNCHECKED_CAST")
     private fun normalizeMedia(o: JSONObject): SnapMedia? {
-        val variants = (o.optJSONArray("variants") ?: JSONArray()).mapNotNull { v ->
+        val variants = (o.optJSONArray("variants") ?: JSONArray()).toList().mapNotNull { v ->
             val vo = v as? JSONObject ?: return@mapNotNull null
             SnapVariant(
                 quality = if (vo.has("quality") && !vo.isNull("quality")) vo.optInt("quality") else null,
@@ -399,9 +399,9 @@ object SnapAnyApi {
             )
         }.sortedByDescending { it.quality ?: 0 }
 
-        val subtitles = (o.optJSONArray("subtitles") ?: JSONArray()).mapNotNull { s ->
+        val subtitles = (o.optJSONArray("subtitles") ?: JSONArray()).toList().mapNotNull { s ->
             val so = s as? JSONObject ?: return@mapNotNull null
-            val urls = (so.optJSONArray("urls") ?: JSONArray()).mapNotNull { u ->
+            val urls = (so.optJSONArray("urls") ?: JSONArray()).toList().mapNotNull { u ->
                 val uo = u as? JSONObject ?: return@mapNotNull null
                 SnapSubtitleUrl(uo.optString("url").ifBlank { "" }, uo.optString("format").ifBlank { "" })
             }.filter { it.url.isNotEmpty() }
@@ -474,6 +474,9 @@ object SnapAnyApi {
         }
         throw lastErr ?: ApiException(0, "Download gagal tanpa keterangan.")
     }
+
+    private fun org.json.JSONArray.toList(): List<Any?> =
+        (0 until length()).map { opt(it) }
 
     private fun formatSize(bytes: Long): String {
         if (bytes < 1024) return "$bytes B"

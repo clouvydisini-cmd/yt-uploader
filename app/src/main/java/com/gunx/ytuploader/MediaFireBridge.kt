@@ -294,7 +294,7 @@ object MediaFireBridge {
                 format = format,
                 locale = SnapAnyApi.DEFAULT_LOCALE,
                 onProgress = onProgress
-            )
+            ).file
         }
 
         // URL langsung (.mp4 / .webm / .mov)
