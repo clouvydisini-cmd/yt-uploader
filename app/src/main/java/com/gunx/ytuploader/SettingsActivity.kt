@@ -270,7 +270,9 @@ class SettingsActivity : AppCompatActivity() {
                     finishNativeLogin(email, token, account.displayName.orEmpty(), account.photoUrl?.toString().orEmpty())
                 } catch (e: UserRecoverableAuthException) {
                     pendingRecoveryEmail = email
-                    recoveryLauncher.launch(e.intent)
+                    val recoveryIntent = e.intent
+                    if (recoveryIntent != null) recoveryLauncher.launch(recoveryIntent)
+                    else loginStatus.text = "Login gagal: butuh izin tambahan"
                 } catch (e: Exception) {
                     loginStatus.text = "Login gagal: ${e.message.orEmpty()}"
                     AppLog.log("LOGIN", "getToken error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
