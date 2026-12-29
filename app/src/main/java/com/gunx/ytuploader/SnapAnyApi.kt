@@ -52,7 +52,7 @@ object SnapAnyApi {
 
     class ApiException(
         val httpStatus: Int,
-        val message: String,
+        message: String,
         val data: Any? = null
     ) : IOException(message)
 
@@ -383,7 +383,7 @@ object SnapAnyApi {
             SnapVariant(
                 quality = if (vo.has("quality") && !vo.isNull("quality")) vo.optInt("quality") else null,
                 qualityLabel = vo.optString("quality_label").ifBlank {
-                    vo.optString("quality").takeIf { q -> q.isNotEmpty() }?.let { "$it p" }.orEmpty("")
+                    vo.optString("quality").takeIf { q -> q.isNotEmpty() }?.let { "$it p" }.orEmpty()
                 },
                 fps = if (vo.has("fps") && !vo.isNull("fps")) vo.optInt("fps") else null,
                 ext = vo.optString("video_ext").ifBlank { "mp4" },
