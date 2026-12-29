@@ -10,4 +10,8 @@
         android:id="@+id/action_log"
         android:title="Log"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_queue"
+        android:title="Antrian"
+        app:showAsAction="never" />
 </menu>

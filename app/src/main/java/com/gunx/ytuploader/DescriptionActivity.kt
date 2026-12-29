@@ -187,6 +187,10 @@ class DescriptionActivity : AppCompatActivity() {
             startActivity(Intent(this, LogActivity::class.java))
             return true
         }
+        if (item.itemId == R.id.action_queue) {
+            startActivity(Intent(this, QueueActivity::class.java))
+            return true
+        }
         return super.onOptionsItemSelected(item)
     }
 }
