@@ -1,6 +1,7 @@
 package com.gunx.ytuploader
 
 import android.content.Context
+import com.google.android.gms.auth.GoogleAuthUtil
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -20,27 +21,30 @@ object TokenManager {
         .readTimeout(20, TimeUnit.SECONDS)
         .build()
 
+    private const val SCOPE_STR = "oauth2:https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+
     fun getStoredToken(ctx: Context): String? {
         val prefs = AccountPrefs.get(ctx)
-        val token = prefs.getString("yt_access_token", "").orEmpty()
-        val savedAt = prefs.getLong("yt_token_time", 0L)
-        if (token.isNotEmpty() && System.currentTimeMillis() - savedAt < EXPIRY_WINDOW_MS) {
-            return token
-        }
-        val refreshToken = prefs.getString("yt_refresh_token", "").orEmpty()
-        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
-        if (refreshToken.isNotEmpty() && clientId.isNotEmpty()) {
-            val fresh = refreshAccessToken(clientId, refreshToken)
-            if (fresh != null) {
-                saveAccessToken(ctx, fresh)
-                AppLog.log("TOKEN", "Access token diperbarui lewat refresh token")
-                return fresh
+        val email = AccountManager.currentAccount(ctx)?.email?.ifBlank { null }
+            ?: prefs.getString("yt_account_email", "").orEmpty().ifBlank { null }
+        // Fallback ke token tersimpan jika email tidak ada.
+        if (email == null) {
+            val token = prefs.getString("yt_access_token", "").orEmpty()
+            val savedAt = prefs.getLong("yt_token_time", 0L)
+            if (token.isNotEmpty() && System.currentTimeMillis() - savedAt < EXPIRY_WINDOW_MS) {
+                return token
             }
-            AppLog.log("TOKEN", "Refresh token gagal (lihat baris TOKEN sebelumnya)")
-        } else {
-            AppLog.log("TOKEN", "Access token kedaluwarsa dan refresh token / client ID kosong")
+            return null
         }
-        return null
+        return try {
+            GoogleAuthUtil.getToken(ctx, email, SCOPE_STR)
+        } catch (e: Exception) {
+            AppLog.log("TOKEN", "GoogleAuthUtil.getToken error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+            // Fallback ke token tersimpan
+            val token = prefs.getString("yt_access_token", "").orEmpty()
+            val savedAt = prefs.getLong("yt_token_time", 0L)
+            if (token.isNotEmpty() && System.currentTimeMillis() - savedAt < EXPIRY_WINDOW_MS) token else null
+        }
     }
 
     fun saveAccessToken(ctx: Context, token: String) {

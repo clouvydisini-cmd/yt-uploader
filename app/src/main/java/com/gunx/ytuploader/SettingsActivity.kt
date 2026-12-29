@@ -17,6 +17,12 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.gms.auth.api.identity.AuthorizationRequest
 import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
+import com.google.android.gms.auth.GoogleAuthUtil
+import com.google.android.gms.auth.UserRecoverableAuthException
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount
+import com.google.android.gms.auth.api.signin.GoogleSignInClient
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +36,30 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var loginButton: Button
     private lateinit var logoutButton: Button
+    private lateinit var googleSignInClient: GoogleSignInClient
+    private var pendingRecoveryEmail: String = ""
+
+    private val signInLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { result -> handleSignInResult(result.data) }
+
+    private val recoveryLauncher = registerForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { _ ->
+        if (pendingRecoveryEmail.isNotBlank()) {
+            lifecycleScope.launch {
+                try {
+                    val token = withContext(Dispatchers.IO) {
+                        GoogleAuthUtil.getToken(this@SettingsActivity, pendingRecoveryEmail, oauthScopes())
+                    }
+                    finishNativeLogin(pendingRecoveryEmail, token)
+                } catch (e: Exception) {
+                    loginStatus.text = "Login gagal: ${e.message.orEmpty()}"
+                }
+            }
+            pendingRecoveryEmail = ""
+        }
+    }
     private lateinit var loginStatus: TextView
     private lateinit var loginShaInfo: TextView
     private lateinit var mfEmailInput: EditText
@@ -79,6 +109,12 @@ class SettingsActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+            .requestEmail()
+            .requestScopes(com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/youtube.upload"),
+                           com.google.android.gms.common.api.Scope("https://www.googleapis.com/auth/youtube.readonly"))
+            .build()
+        googleSignInClient = GoogleSignIn.getClient(this, gso)
 
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
@@ -147,8 +183,10 @@ class SettingsActivity : AppCompatActivity() {
         } else "Belum login"
 
         loginButton.setOnClickListener {
-            loginStatus.text = "Membuka browser untuk pilih akun Google..."
-            startRefreshTokenFlow()
+            loginStatus.text = "Memilih akun Google..."
+            googleSignInClient.signOut().addOnCompleteListener {
+                signInLauncher.launch(googleSignInClient.signInIntent)
+            }
         }
         logoutButton.setOnClickListener {
             AccountManager.logoutCurrent(this)
@@ -208,6 +246,55 @@ class SettingsActivity : AppCompatActivity() {
         loginStatus.text = if (token.isNotEmpty()) {
             "Sudah login: ${account?.title ?: "YouTube"}"
         } else "Belum login"
+    }
+
+
+    private fun oauthScopes(): String =
+        "oauth2:https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly"
+
+    private fun handleSignInResult(data: android.content.Intent?) {
+        val task = GoogleSignIn.getSignedInAccountFromIntent(data)
+        try {
+            val account = task.getResult(ApiException::class.java)
+            val email = account.email.orEmpty()
+            if (email.isBlank()) {
+                loginStatus.text = "Login gagal: email kosong"
+                return
+            }
+            loginStatus.text = "Mengambil token untuk $email..."
+            lifecycleScope.launch {
+                try {
+                    val token = withContext(Dispatchers.IO) {
+                        GoogleAuthUtil.getToken(this@SettingsActivity, email, oauthScopes())
+                    }
+                    finishNativeLogin(email, token, account.displayName.orEmpty(), account.photoUrl?.toString().orEmpty())
+                } catch (e: UserRecoverableAuthException) {
+                    pendingRecoveryEmail = email
+                    recoveryLauncher.launch(e.intent)
+                } catch (e: Exception) {
+                    loginStatus.text = "Login gagal: ${e.message.orEmpty()}"
+                    AppLog.log("LOGIN", "getToken error: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
+                }
+            }
+        } catch (e: ApiException) {
+            loginStatus.text = "Login gagal: ${e.message.orEmpty()}"
+        }
+    }
+
+    private fun finishNativeLogin(email: String, token: String, displayName: String = "", photoUrl: String = "") {
+        lifecycleScope.launch {
+            val (channelId, channelTitle, thumb) = withContext(Dispatchers.IO) {
+                fetchYouTubeChannel(token)
+            }
+            val id = channelId.ifBlank { email }
+            val title = channelTitle.ifBlank { displayName.ifBlank { email } }
+            val finalThumb = thumb.ifBlank { photoUrl }
+            AccountManager.setCurrentAccount(this@SettingsActivity, id, title, email, finalThumb)
+            TokenManager.saveAccessToken(this@SettingsActivity, token)
+            AccountPrefs.get(this@SettingsActivity).edit().putString("yt_account_email", email).apply()
+            refreshLoginStatus()
+            Toast.makeText(this@SettingsActivity, "Login berhasil: $title", Toast.LENGTH_SHORT).show()
+        }
     }
 
     private fun doGoogleLogin() {
