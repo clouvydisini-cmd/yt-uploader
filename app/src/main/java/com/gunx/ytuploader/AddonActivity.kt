@@ -79,7 +79,19 @@ class AddonActivity : AppCompatActivity() {
         refreshButton.setOnClickListener { loadAddons() }
         loadMoreButton.setOnClickListener { loadAddons(append = true) }
         directDownloadButton.setOnClickListener { showDirectVidKrakenDialog() }
-        manualUploadButton.setOnClickListener { startActivity(Intent(this, MainActivity::class.java)) }
+        manualUploadButton.visibility = View.GONE
+        searchInput.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+        searchInput.setOnEditorActionListener { _, actionId, event ->
+            val isSearch = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
+                (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
+            if (isSearch) { loadAddons(); true } else false
+        }
+        categorySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                if (!busy) loadAddons()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
         setupBottomNav(R.id.nav_addon)
     }
 
@@ -264,9 +276,9 @@ class AddonActivity : AppCompatActivity() {
             append("3. Thumbnail 16:9\n\nLanjut jadwalkan?")
         }
         AlertDialog.Builder(this)
-            .setTitle("Jadwalkan upload?")
+            .setTitle("Upload addon?")
             .setMessage(details)
-            .setPositiveButton("Jadwalkan") { _, _ ->
+            .setPositiveButton("Upload") { _, _ ->
                 val opts = item.thumbnailOptions.filter { it.isNotBlank() }
                 if (opts.size > 1) {
                     showThumbnailPicker(item, opts, hasDirectPackage)
@@ -488,7 +500,8 @@ class AddonActivity : AppCompatActivity() {
                         watermarkId = null
                     )
                     UploadQueue.add(this@AddonActivity, queueItem)
-                    UploadWorker.schedule(this@AddonActivity)
+                    val req = androidx.work.OneTimeWorkRequestBuilder<UploadWorker>().build()
+                androidx.work.WorkManager.getInstance(this@AddonActivity).enqueue(req)
                     statusText.text =
                         "Selesai & dijadwalkan: $finalTitle\n" +
                             "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}\n" +
@@ -619,7 +632,8 @@ class AddonActivity : AppCompatActivity() {
                     watermarkId = addonWatermarkId,
                 )
                 UploadQueue.add(this@AddonActivity, queueItem)
-                UploadWorker.schedule(this@AddonActivity)
+                val req = androidx.work.OneTimeWorkRequestBuilder<UploadWorker>().build()
+                androidx.work.WorkManager.getInstance(this@AddonActivity).enqueue(req)
                 val next = UploadSchedule.nextSlot()
                 val linkInfo = shortlink ?: mediafireLink.takeIf { it.isNotBlank() } ?: "(tanpa link paket)"
                 statusText.text = "Dijadwalkan: $finalTitle\n" +

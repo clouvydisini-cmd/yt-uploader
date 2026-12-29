@@ -4,24 +4,31 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.text.InputType
+import android.view.View
 import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import com.google.android.material.bottomnavigation.BottomNavigationView
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomnavigation.BottomNavigationView
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 class RawFeaturesActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
+    private var mfUri: Uri? = null
+    private var mfFileName: String = ""
+    private lateinit var filePicker: androidx.activity.result.ActivityResultLauncher<Array<String>>
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -32,11 +39,20 @@ class RawFeaturesActivity : AppCompatActivity() {
 
         statusText = findViewById(R.id.statusText)
 
+        filePicker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) {
+                mfUri = uri
+                mfFileName = queryFileName(uri)
+                startMediaFireUpload(uri, mfFileName)
+            }
+        }
+
         findViewById<Button>(R.id.openAddonButton).setOnClickListener {
             startActivity(Intent(this, AddonActivity::class.java))
         }
-        findViewById<Button>(R.id.openManualUploadButton).setOnClickListener {
-            startActivity(Intent(this, MainActivity::class.java))
+        findViewById<Button>(R.id.openManualUploadButton).apply {
+            text = "Upload File ke MediaFire"
+            setOnClickListener { filePicker.launch(arrayOf("*/*")) }
         }
         findViewById<Button>(R.id.downloadThumbButton).setOnClickListener { downloadThumbnailDialog() }
         findViewById<Button>(R.id.shortlinkButton).setOnClickListener { shortlinkDialog() }
@@ -47,6 +63,110 @@ class RawFeaturesActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_description
+    }
+
+    private fun queryFileName(uri: Uri): String {
+        var name = "file_upload"
+        try {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                if (c.moveToFirst()) {
+                    val idx = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+                    if (idx >= 0) name = c.getString(idx) ?: name
+                }
+            }
+        } catch (_: Exception) {
+        }
+        return name
+    }
+
+    private fun safeName(name: String): String {
+        val n = name.replace(Regex("[^A-Za-z0-9._-]"), "_")
+        return if (n.isBlank()) "file_upload" else n.take(120)
+    }
+
+    private fun startMediaFireUpload(uri: Uri, name: String) {
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val email = prefs.getString("mf_email", "").orEmpty()
+        val appId = prefs.getString("mf_app_id", "42511").orEmpty()
+        val savedPassword = prefs.getString("mf_password", "").orEmpty()
+        if (email.isEmpty()) {
+            statusText.text = "Atur akun MediaFire di Pengaturan dulu"
+            return
+        }
+        if (savedPassword.isNotEmpty()) {
+            doMediaFireUpload(email, savedPassword, appId, uri, name)
+        } else {
+            promptPasswordAndUpload(email, appId, uri, name)
+        }
+    }
+
+    private fun promptPasswordAndUpload(email: String, appId: String, uri: Uri, name: String) {
+        val input = EditText(this).apply {
+            hint = "Password MediaFire"
+            inputType = InputType.TYPE_TEXT_VARIATION_PASSWORD
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Password MediaFire")
+            .setView(input)
+            .setPositiveButton("Upload") { _, _ ->
+                val password = input.text.toString()
+                if (password.isEmpty()) {
+                    statusText.text = "Password wajib diisi"
+                    return@setPositiveButton
+                }
+                getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                    .putString("mf_password", password).apply()
+                doMediaFireUpload(email, password, appId, uri, name)
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun doMediaFireUpload(email: String, password: String, appId: String, uri: Uri, name: String) {
+        statusText.text = "Menyiapkan file MediaFire..."
+        lifecycleScope.launch {
+            val tmp = File(cacheDir, "mf_" + safeName(name))
+            try {
+                withContext(Dispatchers.IO) {
+                    contentResolver.openInputStream(uri).use { input ->
+                        if (input == null) throw IOException("File tidak bisa dibaca")
+                        tmp.outputStream().use { out -> input.copyTo(out) }
+                    }
+                }
+                statusText.text = "Mengunggah ke MediaFire..."
+                val link = withContext(Dispatchers.IO) {
+                    MediaFireApi.upload(email, password, appId, tmp, name) { done, total ->
+                        runOnUiThread {
+                            if (total > 0) statusText.text = "Upload MediaFire ${done * 100 / total}%"
+                        }
+                    }
+                }
+                var shortlink: String? = null
+                var shortlinkError = ""
+                val token = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("safelink_api_token", "").orEmpty()
+                if (token.isNotEmpty()) {
+                    statusText.text = "Membuat shortlink Safelinku..."
+                    try {
+                        shortlink = withContext(Dispatchers.IO) {
+                            SafelinkuApi.createShortlink(token, link)
+                        }
+                    } catch (e: Exception) {
+                        shortlinkError = e.message.orEmpty()
+                    }
+                }
+                val out = StringBuilder("MediaFire: ").append(link)
+                if (shortlink != null) out.append("\nSafelinku: ").append(shortlink)
+                if (token.isNotEmpty() && shortlink == null) {
+                    out.append("\nSafelinku gagal: ").append(shortlinkError)
+                }
+                statusText.text = out.toString()
+                Toast.makeText(this@RawFeaturesActivity, "Upload MediaFire selesai", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                statusText.text = "Gagal MediaFire: ${e.message.orEmpty()}"
+            } finally {
+                tmp.delete()
+            }
+        }
     }
 
     private fun downloadThumbnailDialog() {

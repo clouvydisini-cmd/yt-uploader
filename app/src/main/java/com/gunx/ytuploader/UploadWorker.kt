@@ -187,10 +187,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     private fun scheduleNext(ctx: Context) {
         if (UploadQueue.count(ctx) <= 0) return
-        val delay = UploadSchedule.nextSlotDelayMillis()
-        val req = OneTimeWorkRequestBuilder<UploadWorker>()
-            .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-            .build()
+        val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
         WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.KEEP, req)
     }
 
@@ -215,10 +212,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         private const val NOTIF_ID_STATUS = 8801
 
         fun schedule(ctx: Context) {
-            val delay = UploadSchedule.nextSlotDelayMillis()
-            val req = OneTimeWorkRequestBuilder<UploadWorker>()
-                .setInitialDelay(delay, TimeUnit.MILLISECONDS)
-                .build()
+            val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
             WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.KEEP, req)
         }
     }
