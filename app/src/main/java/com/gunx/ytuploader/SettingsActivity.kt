@@ -182,7 +182,7 @@ class SettingsActivity : AppCompatActivity() {
         )
         streamApiKeyInput.setText(prefs.getString("addon_stream_api_key", "").orEmpty())
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
-        titleTemplateInput.setText(prefs.getString("title_template", "").orEmpty())
+        titleTemplateInput.setText(AccountPrefs.get(this).getString("title_template", "").orEmpty())
         refreshTitleTemplates()
 
         val savedFormat = VidKrakenApi.normalizeFormat(prefs.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT))
@@ -435,8 +435,7 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun loadTitleTemplates(): List<String> {
-        val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-            .getString("title_templates", "[]").orEmpty()
+        val raw = AccountPrefs.get(this).getString("title_templates", "[]").orEmpty()
         val list = mutableListOf<String>()
         try {
             val arr = JSONArray(raw)
@@ -449,7 +448,7 @@ class SettingsActivity : AppCompatActivity() {
     private fun saveTitleTemplates(list: List<String>) {
         val arr = JSONArray()
         for (item in list) arr.put(item)
-        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+        AccountPrefs.get(this).edit()
             .putString("title_templates", arr.toString()).apply()
     }
 
@@ -541,6 +540,8 @@ class SettingsActivity : AppCompatActivity() {
             .putString("addon_stream_api_key", streamApiKeyInput.text.toString().trim())
             .putString("vidkraken_format", selectedFormat)
             .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
+            .apply()
+        AccountPrefs.get(this).edit()
             .putString("title_template", titleTemplateInput.text.toString().trim())
             .apply()
         Toast.makeText(this, "Konfigurasi MineID & Vid Kraken disimpan ($selectedFormat)", Toast.LENGTH_SHORT).show()

@@ -5,8 +5,12 @@ import android.os.Bundle
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomnavigation.BottomNavigationView
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class StatusActivity : AppCompatActivity() {
     private lateinit var queueList: LinearLayout
@@ -42,6 +46,8 @@ class StatusActivity : AppCompatActivity() {
                 text = "${item.title}\nStatus: terjadwal/proses"
                 setPadding(0, 8, 0, 8)
                 setTextColor(getColor(R.color.text))
+                isClickable = true
+                setOnClickListener { showQueuePopup(item) }
             }
             queueList.addView(tv)
         }
@@ -53,9 +59,44 @@ class StatusActivity : AppCompatActivity() {
                 text = "${v.title}\nvideoId: ${v.videoId}"
                 setPadding(0, 8, 0, 8)
                 setTextColor(getColor(R.color.text))
+                isClickable = true
+                setOnClickListener { showHistoryPopup(v) }
             }
             historyList.addView(tv)
         }
+    }
+
+    private fun showQueuePopup(item: QueueItem) {
+        val msg = buildString {
+            append("Judul: ${item.title}\n")
+            append("Video: ${item.videoPath}\n")
+            if (item.addonLink.isNotBlank()) append("MediaFire: ${item.addonLink}\n")
+            if (!item.addonShortlink.isNullOrBlank()) append("Safelinku: ${item.addonShortlink}\n")
+            if (!item.thumbPath.isNullOrBlank()) append("Thumbnail: ${item.thumbPath}\n")
+            append("Deskripsi: ${item.desc.take(200)}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Status proses")
+            .setMessage(msg)
+            .setPositiveButton("OK", null)
+            .show()
+    }
+
+    private fun showHistoryPopup(v: UploadedVideo) {
+        val date = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault()).format(Date(v.uploadedAt))
+        val msg = buildString {
+            append("Judul: ${v.title}\n")
+            append("Video ID: ${v.videoId}\n")
+            append("Diunggah: $date\n")
+            if (!v.shortlink.isNullOrBlank()) append("Shortlink: ${v.shortlink}\n")
+            if (v.safelinkClicks >= 0) append("Klik Safelinku: ${v.safelinkClicks}\n")
+            append("Link YouTube: https://youtu.be/${v.videoId}")
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Detail upload")
+            .setMessage(msg)
+            .setPositiveButton("OK", null)
+            .show()
     }
 
     private fun setupBottomNav(current: Int) {

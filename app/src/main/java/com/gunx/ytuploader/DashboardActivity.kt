@@ -8,6 +8,7 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -47,6 +48,14 @@ class DashboardActivity : AppCompatActivity() {
         updateSummary()
         setupBottomNav(R.id.nav_dashboard)
         lifecycleScope.launch { AutoUpdater.check(this@DashboardActivity) }
+        if (!StoragePaths.hasExternalAccess()) {
+            AlertDialog.Builder(this)
+                .setTitle("Izin storage")
+                .setMessage("Agar file tersimpan di /storage/emulated/0/yt-uploader, aktifkan izin kelola semua file.")
+                .setPositiveButton("Buka Pengaturan") { _, _ -> StoragePaths.requestExternalAccess(this) }
+                .setNegativeButton("Nanti", null)
+                .show()
+        }
         refreshAnalytics()
     }
 

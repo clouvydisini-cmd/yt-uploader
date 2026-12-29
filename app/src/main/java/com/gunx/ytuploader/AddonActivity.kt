@@ -655,13 +655,13 @@ class AddonActivity : AppCompatActivity() {
 
     private fun loadFirstTitleTemplate(): String {
         return try {
-            val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-                .getString("title_templates", "[]").orEmpty()
+            val prefs = AccountPrefs.get(this)
+            val raw = prefs.getString("title_templates", "[]").orEmpty()
             val arr = org.json.JSONArray(raw)
             if (arr.length() > 0) arr.getString(0) else
-                getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("title_template", "").orEmpty()
+                prefs.getString("title_template", "").orEmpty()
         } catch (_: Exception) {
-            getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("title_template", "").orEmpty()
+            AccountPrefs.get(this).getString("title_template", "").orEmpty()
         }
     }
 

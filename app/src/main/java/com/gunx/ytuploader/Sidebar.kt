@@ -20,7 +20,6 @@ object Sidebar {
             when (item.itemId) {
                 R.id.action_settings -> activity.startActivity(Intent(activity, SettingsActivity::class.java))
                 R.id.action_log -> activity.startActivity(Intent(activity, LogActivity::class.java))
-                R.id.action_queue -> activity.startActivity(Intent(activity, QueueActivity::class.java))
                 R.id.action_logout -> {
                     AccountManager.logoutCurrent(activity)
                     Toast.makeText(activity, "Logout akun YouTube berhasil", Toast.LENGTH_SHORT).show()
