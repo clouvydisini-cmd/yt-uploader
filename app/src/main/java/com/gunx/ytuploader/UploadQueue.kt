@@ -54,7 +54,7 @@ object UploadQueue {
     private const val KEY = "upload_queue"
 
     fun load(ctx: Context): MutableList<QueueItem> {
-        val raw = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).getString(KEY, "[]").orEmpty()
+        val raw = AccountPrefs.get(ctx).getString(KEY, "[]").orEmpty()
         val list = mutableListOf<QueueItem>()
         try {
             val arr = JSONArray(raw)
@@ -67,7 +67,7 @@ object UploadQueue {
     fun save(ctx: Context, list: List<QueueItem>) {
         val arr = JSONArray()
         for (q in list) arr.put(q.toJson())
-        ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+        AccountPrefs.get(ctx).edit().putString(KEY, arr.toString()).apply()
     }
 
     fun add(ctx: Context, item: QueueItem) {

@@ -19,7 +19,9 @@ import com.google.android.gms.auth.api.identity.AuthorizationResult
 import com.google.android.gms.auth.api.identity.Identity
 import com.google.android.gms.common.api.ApiException
 import com.google.android.gms.common.api.Scope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -27,6 +29,7 @@ import java.util.Base64
 class SettingsActivity : AppCompatActivity() {
 
     private lateinit var loginButton: Button
+    private lateinit var logoutButton: Button
     private lateinit var loginStatus: TextView
     private lateinit var loginShaInfo: TextView
     private lateinit var mfEmailInput: EditText
@@ -81,6 +84,7 @@ class SettingsActivity : AppCompatActivity() {
         setSupportActionBar(toolbar)
 
         loginButton = findViewById(R.id.loginButton)
+        logoutButton = findViewById(R.id.logoutButton)
         loginStatus = findViewById(R.id.loginStatus)
         loginShaInfo = findViewById(R.id.loginShaInfo)
         loginShaInfo.text = "Jika login gagal UNREGISTERED_ON_API_CONSOLE: daftarkan SHA-1 DCF995C75043AC3683BABDD1841C3CEB1D46AA7E dan paket com.gunx.ytuploader di Google Cloud Console (OAuth Android)."
@@ -118,7 +122,7 @@ class SettingsActivity : AppCompatActivity() {
         mfAppIdInput.setText(prefs.getString("mf_app_id", "42511").orEmpty())
         apiTokenInput.setText(prefs.getString("safelink_api_token", "").orEmpty())
         oauthClientIdInput.setText(prefs.getString("oauth_client_id", "").orEmpty())
-        refreshTokenInput.setText(prefs.getString("yt_refresh_token", "").orEmpty())
+        refreshTokenInput.setText(AccountPrefs.get(this).getString("yt_refresh_token", "").orEmpty())
         addonListUrlInput.setText(prefs.getString("addon_list_url", "").orEmpty())
         dlcBaseUrlInput.setText(
             MineIdClient.normalizeBaseUrl(prefs.getString("addon_dlc_base_url", ""))
@@ -135,10 +139,19 @@ class SettingsActivity : AppCompatActivity() {
 
         versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
 
-        val token = prefs.getString("yt_access_token", "").orEmpty()
-        loginStatus.text = if (token.isNotEmpty()) "Sudah login (token tersimpan)" else "Belum login"
+        val accountPrefs = AccountPrefs.get(this)
+        val token = accountPrefs.getString("yt_access_token", "").orEmpty()
+        val account = AccountManager.currentAccount(this)
+        loginStatus.text = if (token.isNotEmpty()) {
+            "Sudah login: ${account?.title ?: "YouTube"}"
+        } else "Belum login"
 
         loginButton.setOnClickListener { doGoogleLogin() }
+        logoutButton.setOnClickListener {
+            AccountManager.logoutCurrent(this)
+            loginStatus.text = "Belum login"
+            Toast.makeText(this, "Logout berhasil", Toast.LENGTH_SHORT).show()
+        }
         mfSaveButton.setOnClickListener { saveMf() }
         saveTokenButton.setOnClickListener { saveSafelinkToken() }
         checkUpdateButton.setOnClickListener {
@@ -188,9 +201,40 @@ class SettingsActivity : AppCompatActivity() {
     private fun doGoogleLogin() {
         loginStatus.text = "Meminta izin upload ke YouTube..."
         requestToken { token ->
-            TokenManager.saveAccessToken(this, token)
-            loginStatus.text = "Login Google berhasil."
-            Toast.makeText(this, "Login berhasil", Toast.LENGTH_SHORT).show()
+            lifecycleScope.launch {
+                val (channelId, channelTitle, thumb) = withContext(Dispatchers.IO) {
+                    fetchYouTubeChannel(token)
+                }
+                val id = channelId.ifBlank { "yt_${System.currentTimeMillis()}" }
+                val title = channelTitle.ifBlank { "YouTube" }
+                AccountManager.setCurrentAccount(this@SettingsActivity, id, title, "", thumb)
+                TokenManager.saveAccessToken(this@SettingsActivity, token)
+                loginStatus.text = "Sudah login: $title"
+                Toast.makeText(this@SettingsActivity, "Login berhasil: $title", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun fetchYouTubeChannel(token: String): Triple<String, String, String> {
+        return try {
+            val client = okhttp3.OkHttpClient()
+            val req = okhttp3.Request.Builder()
+                .url("https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true")
+                .header("Authorization", "Bearer $token")
+                .build()
+            client.newCall(req).execute().use { resp ->
+                val text = resp.body?.string().orEmpty()
+                val json = org.json.JSONObject(text)
+                val item = json.optJSONArray("items")?.optJSONObject(0)
+                val id = item?.optString("id").orEmpty()
+                val title = item?.optJSONObject("snippet")?.optString("title").orEmpty()
+                val thumb = item?.optJSONObject("snippet")?.optJSONObject("thumbnails")
+                    ?.optJSONObject("default")?.optString("url").orEmpty()
+                Triple(id, title, thumb)
+            }
+        } catch (e: Exception) {
+            AppLog.log("LOGIN", "Gagal ambil channel: ${e.message.orEmpty()}")
+            Triple("", "", "")
         }
     }
 
@@ -244,7 +288,7 @@ class SettingsActivity : AppCompatActivity() {
 
     private fun saveRefreshToken() {
         val rt = refreshTokenInput.text.toString().trim()
-        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+        AccountPrefs.get(this).edit()
             .putString("yt_refresh_token", rt).apply()
         Toast.makeText(this, "Refresh token disimpan", Toast.LENGTH_SHORT).show()
     }

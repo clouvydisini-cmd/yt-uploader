@@ -58,7 +58,7 @@ class DashboardActivity : AppCompatActivity() {
     }
 
     private fun updateSummary() {
-        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val prefs = AccountPrefs.get(this)
         val used = UploadSchedule.uploadsToday(prefs)
         val max = UploadSchedule.slots.size
         uploadCountText.text = "$used / $max"
@@ -210,6 +210,11 @@ class DashboardActivity : AppCompatActivity() {
         }
         if (item.itemId == R.id.action_queue) {
             startActivity(Intent(this, QueueActivity::class.java))
+            return true
+        }
+        if (item.itemId == R.id.action_logout) {
+            AccountManager.logoutCurrent(this)
+            Toast.makeText(this, "Logout akun YouTube berhasil", Toast.LENGTH_SHORT).show()
             return true
         }
         return super.onOptionsItemSelected(item)

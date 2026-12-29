@@ -409,6 +409,11 @@ class WatermarkActivity : AppCompatActivity() {
             startActivity(Intent(this, QueueActivity::class.java))
             return true
         }
+        if (item.itemId == R.id.action_logout) {
+            AccountManager.logoutCurrent(this)
+            Toast.makeText(this, "Logout akun YouTube berhasil", Toast.LENGTH_SHORT).show()
+            return true
+        }
         return super.onOptionsItemSelected(item)
     }
 }

@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit
 
 class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
 
-    private val prefs: SharedPreferences = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+    private val prefs: SharedPreferences = AccountPrefs.get(ctx)
 
     override suspend fun doWork(): Result {
         val ctx = applicationContext

@@ -137,7 +137,7 @@ class DescriptionActivity : AppCompatActivity() {
     }
 
     private fun loadTemplates(): List<String> {
-        val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("desc_templates", "[]").orEmpty()
+        val raw = AccountPrefs.get(this).getString("desc_templates", "[]").orEmpty()
         val list = mutableListOf<String>()
         try {
             val arr = JSONArray(raw)
@@ -150,7 +150,7 @@ class DescriptionActivity : AppCompatActivity() {
     private fun saveTemplates(list: List<String>) {
         val arr = JSONArray()
         for (item in list) arr.put(item)
-        getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+        AccountPrefs.get(this).edit()
             .putString("desc_templates", arr.toString()).apply()
     }
 
@@ -189,6 +189,11 @@ class DescriptionActivity : AppCompatActivity() {
         }
         if (item.itemId == R.id.action_queue) {
             startActivity(Intent(this, QueueActivity::class.java))
+            return true
+        }
+        if (item.itemId == R.id.action_logout) {
+            AccountManager.logoutCurrent(this)
+            Toast.makeText(this, "Logout akun YouTube berhasil", Toast.LENGTH_SHORT).show()
             return true
         }
         return super.onOptionsItemSelected(item)

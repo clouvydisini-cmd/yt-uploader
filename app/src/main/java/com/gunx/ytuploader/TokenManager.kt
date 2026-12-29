@@ -21,7 +21,7 @@ object TokenManager {
         .build()
 
     fun getStoredToken(ctx: Context): String? {
-        val prefs = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val prefs = AccountPrefs.get(ctx)
         val token = prefs.getString("yt_access_token", "").orEmpty()
         val savedAt = prefs.getLong("yt_token_time", 0L)
         if (token.isNotEmpty() && System.currentTimeMillis() - savedAt < EXPIRY_WINDOW_MS) {
@@ -44,7 +44,7 @@ object TokenManager {
     }
 
     fun saveAccessToken(ctx: Context, token: String) {
-        ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+        AccountPrefs.get(ctx).edit()
             .putString("yt_access_token", token)
             .putLong("yt_token_time", System.currentTimeMillis())
             .apply()

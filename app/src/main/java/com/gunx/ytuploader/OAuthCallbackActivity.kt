@@ -47,9 +47,9 @@ class OAuthCallbackActivity : AppCompatActivity() {
             return
         }
 
-        val prefs = getSharedPreferences("prefs", MODE_PRIVATE)
-        val clientId = prefs.getString("oauth_client_id", "").orEmpty()
-        val verifier = prefs.getString("pkce_verifier", "").orEmpty()
+        val globalPrefs = getSharedPreferences("prefs", MODE_PRIVATE)
+        val clientId = globalPrefs.getString("oauth_client_id", "").orEmpty()
+        val verifier = globalPrefs.getString("pkce_verifier", "").orEmpty()
         if (clientId.isBlank() || verifier.isBlank()) {
             Toast.makeText(this, "Client ID / verifier hilang", Toast.LENGTH_LONG).show()
             finish()
@@ -81,13 +81,13 @@ class OAuthCallbackActivity : AppCompatActivity() {
                     TokenManager.saveAccessToken(this@OAuthCallbackActivity, accessToken)
                 }
                 if (refreshToken.isNotBlank()) {
-                    prefs.edit().putString("yt_refresh_token", refreshToken).apply()
+                    AccountPrefs.get(this@OAuthCallbackActivity).edit().putString("yt_refresh_token", refreshToken).apply()
                 }
                 Toast.makeText(this@OAuthCallbackActivity, "Refresh token tersimpan", Toast.LENGTH_LONG).show()
             } catch (e: Exception) {
                 Toast.makeText(this@OAuthCallbackActivity, "Gagal tukar token: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
-                prefs.edit().remove("pkce_verifier").apply()
+                globalPrefs.edit().remove("pkce_verifier").apply()
                 finish()
             }
         }

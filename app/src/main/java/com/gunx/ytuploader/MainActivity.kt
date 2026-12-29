@@ -212,7 +212,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun updateScheduleText() {
-        scheduleText.text = UploadSchedule.summary(getSharedPreferences("prefs", Context.MODE_PRIVATE))
+        scheduleText.text = UploadSchedule.summary(AccountPrefs.get(this))
     }
 
     private fun queryFileName(uri: Uri): String {
@@ -235,7 +235,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun loadTemplates(): List<String> {
-        val raw = getSharedPreferences("prefs", Context.MODE_PRIVATE).getString("desc_templates", "[]").orEmpty()
+        val raw = AccountPrefs.get(this).getString("desc_templates", "[]").orEmpty()
         val list = mutableListOf<String>()
         try {
             val arr = JSONArray(raw)
@@ -258,7 +258,7 @@ class MainActivity : AppCompatActivity() {
             statusText.text = "Deskripsi kosong, tidak disimpan"
             return
         }
-        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val prefs = AccountPrefs.get(this)
         val arr = JSONArray(prefs.getString("desc_templates", "[]").orEmpty())
         arr.put(t)
         prefs.edit().putString("desc_templates", arr.toString()).apply()
@@ -430,7 +430,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        val prefs = AccountPrefs.get(this)
         if (UploadSchedule.uploadsToday(prefs) >= UploadSchedule.slots.size) {
             statusText.text = "Limit ${UploadSchedule.slots.size} upload/hari sudah tercapai. " +
                 "Slot berikutnya: ${UploadSchedule.nextSlot()}"
@@ -533,7 +533,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 preparedThumbFile = null
 
-                UploadSchedule.recordUpload(getSharedPreferences("prefs", Context.MODE_PRIVATE))
+                UploadSchedule.recordUpload(AccountPrefs.get(this))
                 UploadHistory.add(this@MainActivity, title, videoId, addonShortlink)
                 updateScheduleText()
 
@@ -699,6 +699,11 @@ class MainActivity : AppCompatActivity() {
         }
         if (item.itemId == R.id.action_queue) {
             startActivity(Intent(this, QueueActivity::class.java))
+            return true
+        }
+        if (item.itemId == R.id.action_logout) {
+            AccountManager.logoutCurrent(this)
+            Toast.makeText(this, "Logout akun YouTube berhasil", Toast.LENGTH_SHORT).show()
             return true
         }
         return super.onOptionsItemSelected(item)

@@ -38,7 +38,7 @@ object UploadHistory {
     private const val KEY = "upload_history"
 
     fun load(ctx: Context): MutableList<UploadedVideo> {
-        val raw = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).getString(KEY, "[]").orEmpty()
+        val raw = AccountPrefs.get(ctx).getString(KEY, "[]").orEmpty()
         val list = mutableListOf<UploadedVideo>()
         try {
             val arr = JSONArray(raw)
@@ -51,7 +51,7 @@ object UploadHistory {
     fun save(ctx: Context, list: List<UploadedVideo>) {
         val arr = JSONArray()
         for (v in list) arr.put(v.toJson())
-        ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE).edit().putString(KEY, arr.toString()).apply()
+        AccountPrefs.get(ctx).edit().putString(KEY, arr.toString()).apply()
     }
 
     fun add(ctx: Context, title: String, videoId: String, shortlink: String?) {

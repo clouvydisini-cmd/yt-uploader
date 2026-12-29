@@ -14,4 +14,8 @@
         android:id="@+id/action_queue"
         android:title="Antrian"
         app:showAsAction="never" />
+    <item
+        android:id="@+id/action_logout"
+        android:title="Logout Akun YT"
+        app:showAsAction="never" />
 </menu>
