@@ -479,25 +479,36 @@ class AddonActivity : AppCompatActivity() {
                 // 3. Thumbnail 16:9 (1280x720) — pastikan Bitmap di-recycle setelah selesai.
                 statusText.text = "Menyiapkan thumbnail 16:9..."
                 var thumbPath: String? = null
+                var addonWatermarkId: String? = null
                 val thumbSrc = MediaFireBridge.downloadThumbnail(this@AddonActivity, workItem, thumbTmp)
                 if (thumbSrc != null) {
                     try {
                         val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(thumbSrc.absolutePath) }
                         if (bmp != null) {
+                            val wm = WatermarkManager.load(this@AddonActivity).firstOrNull()
+                            val wmBmp = wm?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.filePath) } }
+                            val hasWm = wm != null && wmBmp != null
                             var out: android.graphics.Bitmap? = null
                             try {
                                 val cropped = withContext(Dispatchers.IO) {
                                     out = ThumbnailEditor.render(
-                                        bmp, null, ThumbnailEditor.OUT_W, ThumbnailEditor.OUT_H,
-                                        0.5f, 0f, 0f, 0f, 1f, false
+                                        bmp, wmBmp, ThumbnailEditor.OUT_W, ThumbnailEditor.OUT_H,
+                                        0.5f,
+                                        wm?.scale ?: 0.2f,
+                                        wm?.xPct ?: 0.05f,
+                                        wm?.yPct ?: 0.05f,
+                                        wm?.opacity ?: 0.8f,
+                                        hasWm
                                     )
                                     ThumbnailEditor.saveJpeg(this@AddonActivity, out!!, "addon_thumb_${UUID.randomUUID()}.jpg")
                                 }
                                 thumbPath = UploadQueue.storeThumb(this@AddonActivity, cropped)
                                 cropped.delete()
+                                if (wm != null) addonWatermarkId = wm.id
                             } finally {
                                 out?.recycle()
                                 bmp.recycle()
+                                wmBmp?.recycle()
                             }
                         }
                     } catch (_: Exception) {
@@ -514,6 +525,7 @@ class AddonActivity : AppCompatActivity() {
                     addonShortlink = shortlink,
                     descTemplate = if (mediafireLink.isNotBlank()) "Link download: {link}" else "",
                     thumbPath = thumbPath,
+                    watermarkId = addonWatermarkId,
                     watermarkId = null
                 )
                 UploadQueue.add(this@AddonActivity, queueItem)
