@@ -68,7 +68,7 @@ class StatusActivity : AppCompatActivity() {
                 R.id.nav_addon -> Intent(this, AddonActivity::class.java)
                 R.id.nav_status -> Intent(this, StatusActivity::class.java)
                 R.id.nav_watermark -> Intent(this, TemplateHubActivity::class.java)
-                R.id.nav_description -> Intent(this, DescriptionActivity::class.java)
+                R.id.nav_description -> Intent(this, RawFeaturesActivity::class.java)
                 else -> null
             } ?: return@setOnItemSelectedListener false
             startActivity(intent)
