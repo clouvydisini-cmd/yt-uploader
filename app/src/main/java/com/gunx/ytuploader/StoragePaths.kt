@@ -8,12 +8,12 @@ object StoragePaths {
     /** Root folder yang diminta user: /storage/emulated/0/yt-uploader */
     fun root(): File = File(Environment.getExternalStorageDirectory(), "yt-uploader")
 
-    fun addon(ctx: Context): File = ensure(File(root(), "addon"))
-    fun thumbnail(ctx: Context): File = ensure(File(root(), "thumbnail"))
-    fun video(ctx: Context): File = ensure(File(root(), "video"))
+    fun addon(ctx: Context): File = ensure(ctx, File(root(), "addon"))
+    fun thumbnail(ctx: Context): File = ensure(ctx, File(root(), "thumbnail"))
+    fun video(ctx: Context): File = ensure(ctx, File(root(), "video"))
     fun addonDownload(ctx: Context): File = addon(ctx)
 
-    private fun ensure(dir: File): File {
+    private fun ensure(ctx: Context, dir: File): File {
         return try {
             if (!dir.exists()) dir.mkdirs()
             dir
