@@ -70,10 +70,9 @@ class DashboardActivity : AppCompatActivity() {
     private fun updateSummary() {
         val prefs = AccountPrefs.get(this)
         val used = UploadSchedule.uploadsToday(prefs)
-        val max = UploadSchedule.slots.size
-        uploadCountText.text = "$used / $max"
-        dailyQuotaBar.max = max
-        dailyQuotaBar.progress = used.coerceAtMost(max)
+        uploadCountText.text = "Upload hari ini: $used (tanpa batas)"
+        dailyQuotaBar.max = 100
+        dailyQuotaBar.progress = 0
         nextSlotText.text = "Slot berikutnya: ${UploadSchedule.nextSlot()}"
         scheduleText.text = UploadSchedule.slots.joinToString("  •  ") + " WIB"
         val qCount = UploadQueue.count(this)

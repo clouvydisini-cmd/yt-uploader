@@ -440,12 +440,6 @@ class MainActivity : AppCompatActivity() {
         }
 
         val prefs = AccountPrefs.get(this)
-        if (UploadSchedule.uploadsToday(prefs) >= UploadSchedule.slots.size) {
-            statusText.text = "Limit ${UploadSchedule.slots.size} upload/hari sudah tercapai. " +
-                "Slot berikutnya: ${UploadSchedule.nextSlot()}"
-            updateScheduleText()
-            return
-        }
 
         prepareThumbnail {
             startUploadAfterThumb(videoFile, title)

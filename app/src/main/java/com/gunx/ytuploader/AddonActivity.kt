@@ -243,7 +243,7 @@ class AddonActivity : AppCompatActivity() {
         val cfg = MediaFireBridge.config(this)
         val hasDirectPackage = !item.packageUrl.isNullOrBlank()
         val videoSourceDesc = if (item.videoIsYouTube) {
-            "YouTube via Vid Kraken (${VidKrakenApi.formatLabel(cfg.streamFormat)})"
+            "YouTube via SnapAny (${SnapAnyApi.formatLabel(cfg.streamFormat)})"
         } else {
             "Direct video URL"
         }
@@ -421,9 +421,9 @@ class AddonActivity : AppCompatActivity() {
             adapter = ArrayAdapter(
                 this@AddonActivity,
                 android.R.layout.simple_spinner_dropdown_item,
-                VidKrakenApi.SUPPORTED_FORMATS.map { VidKrakenApi.formatLabel(it) }
+                SnapAnyApi.SUPPORTED_FORMATS.map { SnapAnyApi.formatLabel(it) }
             )
-            val idx = VidKrakenApi.SUPPORTED_FORMATS.indexOf(cfg.streamFormat).coerceAtLeast(0)
+            val idx = SnapAnyApi.SUPPORTED_FORMATS.indexOf(cfg.streamFormat).coerceAtLeast(0)
             setSelection(idx)
         }
         val titleInput = EditText(this).apply {
@@ -435,51 +435,49 @@ class AddonActivity : AppCompatActivity() {
         container.addView(titleInput)
 
         AlertDialog.Builder(this)
-            .setTitle("Unduh via Vid Kraken")
-            .setMessage("Unduh video/audio YouTube dengan Vid Kraken API v2. Video (bukan audio) otomatis masuk antrian upload YouTube.")
+            .setTitle("Unduh via SnapAny")
+            .setMessage("Unduh video/audio YouTube lewat SnapAny API. Video (bukan audio) otomatis masuk antrian upload YouTube.")
             .setView(container)
             .setPositiveButton("Unduh") { _, _ ->
                 val url = urlInput.text.toString().trim()
-                if (!VidKrakenApi.isYouTubeUrl(url)) {
+                if (!SnapAnyApi.isYouTubeUrl(url)) {
                     statusText.text = "URL harus link YouTube valid (watch, youtu.be, shorts, atau live)."
                     return@setPositiveButton
                 }
-                val fmt = VidKrakenApi.SUPPORTED_FORMATS[formatSpinner.selectedItemPosition]
+                val fmt = SnapAnyApi.SUPPORTED_FORMATS[formatSpinner.selectedItemPosition]
                 val customTitle = titleInput.text.toString().trim()
-                runDirectVidKrakenDownload(url, fmt, customTitle)
+                runDirectSnapAnyDownload(url, fmt, customTitle)
             }
             .setNegativeButton("Batal", null)
             .show()
     }
 
-    private fun runDirectVidKrakenDownload(url: String, format: String, customTitle: String) {
+    private fun runDirectSnapAnyDownload(url: String, format: String, customTitle: String) {
         if (busy) return
         busy = true
         setBusy(true)
         progressBar.visibility = View.VISIBLE
-        statusText.text = "Memulai Vid Kraken..."
+        statusText.text = "Memulai SnapAny..."
 
         lifecycleScope.launch {
-            val cfg = MediaFireBridge.config(this@AddonActivity)
             val uid = UUID.randomUUID().toString()
-            val ext = VidKrakenApi.extensionForFormat(format)
-            val isAudio = VidKrakenApi.isAudioFormat(format)
+            val ext = SnapAnyApi.extensionForFormat(format)
+            val isAudio = SnapAnyApi.isAudioFormat(format)
             val targetDir = StoragePaths.video(this@AddonActivity).apply { mkdirs() }
             val outFile = File(targetDir, "$uid.$ext")
             try {
-                val result = VidKrakenApi.downloadAndWait(
-                    apiKey = cfg.streamApiKey,
+                val result = SnapAnyApi.downloadVideo(
                     videoUrl = url,
                     dest = outFile,
                     format = format,
-                    baseUrl = cfg.streamBaseUrl
-                ) { msg ->
-                    runOnUiThread { statusText.text = msg }
-                }
+                    onProgress = { msg ->
+                        runOnUiThread { statusText.text = msg }
+                    }
+                )
                 val finalTitle = customTitle.ifBlank { result.title.ifBlank { "Video YouTube" } }
                 if (!isAudio) {
                     val queueItem = QueueItem(
-                        videoPath = outFile.absolutePath,
+                        videoPath = result.file.absolutePath,
                         title = finalTitle,
                         desc = "",
                         privacy = "unlisted",
@@ -493,18 +491,18 @@ class AddonActivity : AppCompatActivity() {
                     UploadWorker.schedule(this@AddonActivity)
                     statusText.text =
                         "Selesai & dijadwalkan: $finalTitle\n" +
-                            "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(outFile.length())}\n" +
+                            "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}\n" +
                             "Slot berikutnya: ${UploadSchedule.nextSlot()}"
                 } else {
                     statusText.text =
-                        "Audio tersimpan: ${outFile.absolutePath}\n" +
-                            "Judul: $finalTitle | Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(outFile.length())}"
+                        "Audio tersimpan: ${result.file.absolutePath}\n" +
+                            "Judul: $finalTitle | Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}"
                 }
-                Toast.makeText(this@AddonActivity, "Download Vid Kraken selesai", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@AddonActivity, "Download SnapAny selesai", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 outFile.delete()
-                AppLog.log("VIDKRAKEN", "Gagal download: ${e.javaClass.simpleName}: ${e.message}")
-                statusText.text = "Gagal Vid Kraken: ${e.message.orEmpty()}"
+                AppLog.log("SNAPANY", "Gagal download: ${e.javaClass.simpleName}: ${e.message}")
+                statusText.text = "Gagal SnapAny: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE
                 busy = false

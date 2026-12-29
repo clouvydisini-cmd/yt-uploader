@@ -29,12 +29,6 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val queue = UploadQueue.load(ctx)
         if (queue.isEmpty()) return Result.success()
 
-        if (UploadSchedule.uploadsToday(prefs) >= UploadSchedule.slots.size) {
-            notifyStatus(ctx, "Limit upload hari ini habis. Sisa antrian menunggu besok.")
-            scheduleNext(ctx)
-            return Result.success()
-        }
-
         val item = queue.first()
         val videoFile = File(item.videoPath)
         if (!videoFile.exists()) {
@@ -193,7 +187,6 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     private fun scheduleNext(ctx: Context) {
         if (UploadQueue.count(ctx) <= 0) return
-        if (UploadSchedule.uploadsToday(prefs) >= UploadSchedule.slots.size) return
         val delay = UploadSchedule.nextSlotDelayMillis()
         val req = OneTimeWorkRequestBuilder<UploadWorker>()
             .setInitialDelay(delay, TimeUnit.MILLISECONDS)

@@ -44,20 +44,21 @@ data class AddonItem(
     val versionRange: String? = null,
     val hasKeys: Boolean = false
 ) {
-    val videoIsYouTube: Boolean get() = VidKrakenApi.isYouTubeUrl(videoUrl)
+    val videoIsYouTube: Boolean get() = SnapAnyApi.isYouTubeUrl(videoUrl)
 }
 
 data class AddonPage(val items: List<AddonItem>, val hasMore: Boolean)
 
 /**
- * Penghubung daftar DLC (MineID API / custom JSON list) dengan Vid Kraken Video Downloader API v2.
+ * Penghubung daftar DLC (MineID API / custom JSON list) dengan SnapAny Downloader API.
  *
  * Perbaikan utama dari versi sebelumnya:
  * - Memakai endpoint asli MineID (`/catalog` atau `/search` lalu `/detail/{id}`) agar `videoUrl`,
  *   `downloadVariants`, `description`, `packType`, dan `panorama` benar-benar terbaca.
+ * - Mengganti downloader YouTube Vid Kraken dengan `SnapAnyApi` (https://api.snapany.com) —
+ *   tanpa API key pengguna, tanpa polling, unduh langsung dari `video_url` / `video_proxy_url`.
  * - Mendukung kategori MineID: `addon`, `texture` / `resourcepack`, `world` / `worldpack`, `mashup`.
  * - Memperbaiki bug `extFromVariant("default")` yang sebelumnya menghasilkan ekstensi `.default`.
- * - Mengganti submit video `"format": "mp4"` (ditolak HTTP 400 oleh Vid Kraken) dengan `VidKrakenApi`.
  * - Tidak menyertakan dekripsi DRM atau bypass flag berbayar Marketplace.
  */
 object MediaFireBridge {
@@ -105,13 +106,13 @@ object MediaFireBridge {
         val p = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val rawDlcBase = p.getString("addon_dlc_base_url", "").orEmpty().trim()
         val rawStreamBase = p.getString("addon_stream_base_url", "").orEmpty().trim()
-        val rawFormat = p.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT).orEmpty()
+        val rawFormat = p.getString("vidkraken_format", "best").orEmpty()
         return BridgeConfig(
             listUrl = p.getString("addon_list_url", "").orEmpty().trim(),
             dlcBaseUrl = MineIdClient.normalizeBaseUrl(rawDlcBase),
-            streamBaseUrl = VidKrakenApi.normalizeBaseUrl(rawStreamBase),
+            streamBaseUrl = SnapAnyApi.normalizeBaseUrl(rawStreamBase),
             streamApiKey = p.getString("addon_stream_api_key", "").orEmpty().trim(),
-            streamFormat = VidKrakenApi.normalizeFormat(rawFormat),
+            streamFormat = SnapAnyApi.normalizeFormat(rawFormat),
             dlcApiKey = p.getString("addon_dlc_api_key", "").orEmpty().trim()
         )
     }
@@ -258,7 +259,7 @@ object MediaFireBridge {
 
     /**
      * Unduh video ke `dest`:
-     * - URL YouTube -> gunakan `VidKrakenApi` (`POST /api/v2/download` + polling + CDN download)
+     * - URL YouTube -> gunakan `SnapAnyApi` (ekstraksi via https://api.snapany.com, unduh langsung)
      * - URL langsung non-YouTube -> unduh file video langsung via HTTP
      */
     suspend fun downloadVideo(
@@ -284,21 +285,16 @@ object MediaFireBridge {
     ): File = withContext(Dispatchers.IO) {
         val cfg = config(ctx)
         dest.parentFile?.mkdirs()
-        val format = VidKrakenApi.normalizeFormat(formatOverride ?: cfg.streamFormat)
+        val format = SnapAnyApi.normalizeFormat(formatOverride ?: cfg.streamFormat)
 
-        if (VidKrakenApi.isYouTubeUrl(videoUrl)) {
-            require(cfg.streamApiKey.isNotBlank()) {
-                "API key Vid Kraken belum diisi di Pengaturan. Wajib untuk mengunduh source video YouTube."
-            }
-            VidKrakenApi.downloadAndWait(
-                apiKey = cfg.streamApiKey,
+        if (SnapAnyApi.isYouTubeUrl(videoUrl)) {
+            return@withContext SnapAnyApi.downloadVideo(
                 videoUrl = videoUrl,
                 dest = dest,
                 format = format,
-                baseUrl = cfg.streamBaseUrl,
+                locale = SnapAnyApi.DEFAULT_LOCALE,
                 onProgress = onProgress
             )
-            return@withContext dest
         }
 
         // URL langsung (.mp4 / .webm / .mov)

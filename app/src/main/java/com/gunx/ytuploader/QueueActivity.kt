@@ -33,11 +33,6 @@ class QueueActivity : AppCompatActivity() {
         processButton = findViewById(R.id.processButton)
 
         processButton.setOnClickListener {
-            val prefs = AccountPrefs.get(this)
-            if (UploadSchedule.uploadsToday(prefs) >= UploadSchedule.slots.size) {
-                Toast.makeText(this, "Limit upload hari ini habis", Toast.LENGTH_SHORT).show()
-                return@setOnClickListener
-            }
             UploadWorker.schedule(this)
             Toast.makeText(this, "Antrian diproses sesuai jadwal", Toast.LENGTH_SHORT).show()
         }

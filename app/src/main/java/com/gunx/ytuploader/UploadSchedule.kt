@@ -8,8 +8,8 @@ import java.util.Locale
 import java.util.TimeZone
 
 /**
- * Jadwal upload: 6 slot per hari pada jam ramai pencarian addon Minecraft (WIB).
- * Batas 6 mengikuti kuota default YouTube Data API (10.000 unit/hari, 1 upload = 1.600 unit).
+ * Jadwal upload: slot harian pada jam ramai pencarian addon Minecraft (WIB).
+ * Tidak ada batas kuota harian.
  */
 object UploadSchedule {
 
@@ -77,13 +77,7 @@ object UploadSchedule {
     }
 
     fun summary(prefs: SharedPreferences): String {
-        val used = uploadsToday(prefs)
-        val left = (slots.size - used).coerceAtLeast(0)
-        val base = "Jadwal upload (WIB): ${slots.joinToString(", ")}\nTerpakai hari ini: $used/${slots.size}."
-        return if (left == 0) {
-            "$base\nLimit hari ini habis. Slot berikutnya: ${nextSlot()}."
-        } else {
-            "$base Sisa $left. Slot berikutnya: ${nextSlot()}."
-        }
+        val base = "Jadwal upload (WIB): ${slots.joinToString(", ")}"
+        return "$base\nTanpa batas kuota harian. Slot berikutnya: ${nextSlot()}."
     }
 }
