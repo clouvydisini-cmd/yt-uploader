@@ -25,7 +25,7 @@ object Sidebar {
             val density = activity.resources.displayMetrics.density
             val header = LinearLayout(activity).apply {
                 orientation = LinearLayout.VERTICAL
-                gravity = Gravity.BOTTOM_START
+                gravity = Gravity.BOTTOM or Gravity.START
                 setBackgroundResource(R.drawable.bg_toolbar)
                 val pad = (20 * density).toInt()
                 setPadding(pad, (36 * density).toInt(), pad, (20 * density).toInt())
