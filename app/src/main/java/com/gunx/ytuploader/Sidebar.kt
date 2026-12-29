@@ -14,7 +14,7 @@ object Sidebar {
         val toolbar = activity.findViewById<Toolbar>(R.id.toolbar)
         val drawer = activity.findViewById<DrawerLayout>(R.id.drawerLayout) ?: return
         val nav = activity.findViewById<NavigationView>(R.id.sideNav) ?: return
-        toolbar.setNavigationIcon(android.R.drawable.ic_menu_sort_by_size)
+        toolbar.setNavigationIcon(android.R.drawable.ic_menu_reorder)
         toolbar.setNavigationOnClickListener { drawer.openDrawer(GravityCompat.START) }
         nav.setNavigationItemSelectedListener { item ->
             when (item.itemId) {
