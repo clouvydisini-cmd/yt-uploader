@@ -48,7 +48,7 @@ class OAuthCallbackActivity : AppCompatActivity() {
         }
 
         val globalPrefs = getSharedPreferences("prefs", MODE_PRIVATE)
-        val clientId = globalPrefs.getString("oauth_client_id", "").orEmpty()
+        val clientId = globalPrefs.getString("oauth_client_id", "").orEmpty().ifBlank { "478683413695-f49nrhq4ef8dhaingnjp6q7calhiviom.apps.googleusercontent.com" }
         val verifier = globalPrefs.getString("pkce_verifier", "").orEmpty()
         if (clientId.isBlank() || verifier.isBlank()) {
             Toast.makeText(this, "Client ID / verifier hilang", Toast.LENGTH_LONG).show()

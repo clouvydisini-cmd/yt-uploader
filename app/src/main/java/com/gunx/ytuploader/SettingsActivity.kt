@@ -267,11 +267,13 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    private val defaultOAuthClientId = "478683413695-f49nrhq4ef8dhaingnjp6q7calhiviom.apps.googleusercontent.com"
+
     private fun startRefreshTokenFlow() {
-        val clientId = oauthClientIdInput.text.toString().trim()
+        var clientId = oauthClientIdInput.text.toString().trim()
         if (clientId.isEmpty()) {
-            Toast.makeText(this, "Isi Client ID dulu", Toast.LENGTH_SHORT).show()
-            return
+            clientId = defaultOAuthClientId
+            oauthClientIdInput.setText(clientId)
         }
         getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
             .putString("oauth_client_id", clientId).apply()
