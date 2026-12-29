@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
-    <item android:id="@+id/nav_dashboard" android:icon="@android:drawable/ic_menu_info_details" android:title="Dashboard" />
-    <item android:id="@+id/nav_addon" android:icon="@android:drawable/ic_menu_manage" android:title="Addon" />
-    <item android:id="@+id/nav_status" android:icon="@android:drawable/stat_sys_upload" android:title="Status" />
-    <item android:id="@+id/nav_watermark" android:icon="@android:drawable/ic_menu_gallery" android:title="Template" />
-    <item android:id="@+id/nav_description" android:icon="@android:drawable/ic_menu_edit" android:title="Fitur" />
+    <item android:id="@+id/nav_dashboard" android:icon="@drawable/ic_nav_dashboard" android:title="Dashboard" />
+    <item android:id="@+id/nav_addon" android:icon="@drawable/ic_nav_addon" android:title="Addon" />
+    <item android:id="@+id/nav_status" android:icon="@drawable/ic_nav_status" android:title="Status" />
+    <item android:id="@+id/nav_watermark" android:icon="@drawable/ic_nav_template" android:title="Template" />
+    <item android:id="@+id/nav_description" android:icon="@drawable/ic_nav_features" android:title="Fitur" />
 </menu>

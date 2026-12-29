@@ -11,7 +11,6 @@ data class QueueItem(
     val videoPath: String,
     val title: String,
     val desc: String,
-    val privacy: String,
     val addonLink: String = "",
     val addonShortlink: String? = null,
     val descTemplate: String = "",
@@ -24,7 +23,6 @@ data class QueueItem(
         put("videoPath", videoPath)
         put("title", title)
         put("desc", desc)
-        put("privacy", privacy)
         put("addonLink", addonLink)
         put("addonShortlink", addonShortlink ?: "")
         put("descTemplate", descTemplate)
@@ -39,7 +37,6 @@ data class QueueItem(
             videoPath = o.optString("videoPath").ifBlank { o.optString("link") },
             title = o.optString("title"),
             desc = o.optString("desc"),
-            privacy = o.optString("privacy").ifBlank { "unlisted" },
             addonLink = o.optString("addonLink").ifBlank { o.optString("downloadUrl") },
             addonShortlink = o.optString("addonShortlink").ifBlank { null },
             descTemplate = o.optString("descTemplate"),

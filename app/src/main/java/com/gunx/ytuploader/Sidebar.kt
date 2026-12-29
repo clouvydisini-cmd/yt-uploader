@@ -1,7 +1,10 @@
 package com.gunx.ytuploader
 
 import android.content.Intent
+import android.graphics.Typeface
 import android.view.Gravity
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
@@ -14,8 +17,37 @@ object Sidebar {
         val toolbar = activity.findViewById<Toolbar>(R.id.toolbar)
         val drawer = activity.findViewById<DrawerLayout>(R.id.drawerLayout) ?: return
         val nav = activity.findViewById<NavigationView>(R.id.sideNav) ?: return
-        toolbar.setNavigationIcon(android.R.drawable.ic_menu_sort_by_size)
+        toolbar.setNavigationIcon(R.drawable.ic_menu)
         toolbar.setNavigationOnClickListener { drawer.openDrawer(GravityCompat.START) }
+        nav.itemIconTintList = androidx.core.content.ContextCompat.getColorStateList(activity, R.color.side_menu_colors)
+        nav.itemTextColor = androidx.core.content.ContextCompat.getColorStateList(activity, R.color.side_menu_colors)
+        if (nav.headerCount == 0) {
+            val density = activity.resources.displayMetrics.density
+            val header = LinearLayout(activity).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.BOTTOM_START
+                setBackgroundResource(R.drawable.bg_toolbar)
+                val pad = (20 * density).toInt()
+                setPadding(pad, (36 * density).toInt(), pad, (20 * density).toInt())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    (148 * density).toInt()
+                )
+            }
+            header.addView(TextView(activity).apply {
+                text = "YT Uploader"
+                textSize = 20f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(0xFFFFFFFF.toInt())
+            })
+            header.addView(TextView(activity).apply {
+                text = "Upload otomatis & downloader YouTube"
+                textSize = 12f
+                setTextColor(activity.getColor(R.color.hero_text_soft))
+                setPadding(0, (4 * density).toInt(), 0, 0)
+            })
+            nav.addHeaderView(header)
+        }
         nav.setNavigationItemSelectedListener { item ->
             when (item.itemId) {
                 R.id.action_settings -> activity.startActivity(Intent(activity, SettingsActivity::class.java))

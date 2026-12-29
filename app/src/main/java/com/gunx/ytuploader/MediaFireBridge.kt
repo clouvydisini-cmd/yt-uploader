@@ -20,8 +20,6 @@ import java.util.concurrent.TimeUnit
 data class BridgeConfig(
     val listUrl: String,
     val dlcBaseUrl: String,
-    val streamBaseUrl: String,
-    val streamApiKey: String,
     val streamFormat: String,
     val dlcApiKey: String
 )
@@ -55,7 +53,7 @@ data class AddonPage(val items: List<AddonItem>, val hasMore: Boolean)
  * Perbaikan utama dari versi sebelumnya:
  * - Memakai endpoint asli MineID (`/catalog` atau `/search` lalu `/detail/{id}`) agar `videoUrl`,
  *   `downloadVariants`, `description`, `packType`, dan `panorama` benar-benar terbaca.
- * - Mengganti downloader YouTube Vid Kraken dengan `SnapAnyApi` (https://api.snapany.com) —
+ * - Downloader YouTube memakai `SnapAnyApi` (https://api.snapany.com) —
  *   tanpa API key pengguna, tanpa polling, unduh langsung dari `video_url` / `video_proxy_url`.
  * - Mendukung kategori MineID: `addon`, `texture` / `resourcepack`, `world` / `worldpack`, `mashup`.
  * - Memperbaiki bug `extFromVariant("default")` yang sebelumnya menghasilkan ekstensi `.default`.
@@ -105,13 +103,10 @@ object MediaFireBridge {
     fun config(ctx: Context): BridgeConfig {
         val p = ctx.getSharedPreferences("prefs", Context.MODE_PRIVATE)
         val rawDlcBase = p.getString("addon_dlc_base_url", "").orEmpty().trim()
-        val rawStreamBase = p.getString("addon_stream_base_url", "").orEmpty().trim()
-        val rawFormat = p.getString("vidkraken_format", "best").orEmpty()
+        val rawFormat = p.getString("snapany_format", "best").orEmpty()
         return BridgeConfig(
             listUrl = p.getString("addon_list_url", "").orEmpty().trim(),
             dlcBaseUrl = MineIdClient.normalizeBaseUrl(rawDlcBase),
-            streamBaseUrl = SnapAnyApi.normalizeBaseUrl(rawStreamBase),
-            streamApiKey = p.getString("addon_stream_api_key", "").orEmpty().trim(),
             streamFormat = SnapAnyApi.normalizeFormat(rawFormat),
             dlcApiKey = p.getString("addon_dlc_api_key", "").orEmpty().trim()
         )

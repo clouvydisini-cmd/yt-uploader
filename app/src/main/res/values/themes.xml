@@ -4,6 +4,7 @@
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
         <item name="colorSecondary">@color/accent</item>
+        <item name="colorSecondaryContainer">@color/primary_soft</item>
         <item name="colorSurface">@color/card</item>
         <item name="colorSurfaceVariant">@color/card_elevated</item>
         <item name="colorOutline">@color/border</item>
@@ -12,8 +13,8 @@
         <item name="colorOnSurface">@color/text</item>
         <item name="colorOnSurfaceVariant">@color/text_muted</item>
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/nav_bg</item>
-        <item name="android:navigationBarColor">@color/nav_bg</item>
+        <item name="android:statusBarColor">@color/header_start</item>
+        <item name="android:navigationBarColor">@color/bg</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/text_muted</item>
         <item name="android:colorBackground">@color/bg</item>
@@ -23,38 +24,43 @@
     </style>
 
     <style name="Widget.YtUploader.Button" parent="Widget.Material3.Button">
-        <item name="cornerRadius">12dp</item>
+        <item name="cornerRadius">14dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:minHeight">46dp</item>
+        <item name="android:minHeight">48dp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">14sp</item>
+        <item name="android:letterSpacing">0.01</item>
+        <item name="android:textStyle">bold</item>
+        <item name="android:elevation">1dp</item>
     </style>
 
     <style name="Widget.YtUploader.Button.Outlined" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="cornerRadius">12dp</item>
+        <item name="cornerRadius">14dp</item>
         <item name="strokeColor">@color/border</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:minHeight">44dp</item>
+        <item name="android:minHeight">46dp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="Widget.YtUploader.Button.Tonal" parent="Widget.Material3.Button.TonalButton">
         <item name="backgroundTint">@color/primary_soft</item>
-        <item name="android:textColor">@color/text</item>
-        <item name="cornerRadius">12dp</item>
+        <item name="android:textColor">@color/primary</item>
+        <item name="cornerRadius">14dp</item>
         <item name="android:insetTop">0dp</item>
         <item name="android:insetBottom">0dp</item>
-        <item name="android:minHeight">44dp</item>
+        <item name="android:minHeight">46dp</item>
         <item name="android:textAllCaps">false</item>
         <item name="android:textSize">13sp</item>
+        <item name="android:textStyle">bold</item>
     </style>
 
     <style name="Widget.YtUploader.Button.Small" parent="Widget.Material3.Button.OutlinedButton">
-        <item name="cornerRadius">10dp</item>
+        <item name="cornerRadius">12dp</item>
         <item name="strokeColor">@color/border</item>
         <item name="android:textColor">@color/text</item>
         <item name="android:insetTop">0dp</item>
@@ -73,27 +79,36 @@
         <item name="android:textColorHint">@color/text_muted</item>
         <item name="android:paddingStart">14dp</item>
         <item name="android:paddingEnd">14dp</item>
-        <item name="android:paddingTop">11dp</item>
-        <item name="android:paddingBottom">11dp</item>
+        <item name="android:paddingTop">12dp</item>
+        <item name="android:paddingBottom">12dp</item>
         <item name="android:textSize">14sp</item>
     </style>
 
     <style name="Widget.YtUploader.Toolbar" parent="Widget.Material3.Toolbar">
-        <item name="android:background">@color/nav_bg</item>
+        <item name="android:background">@drawable/bg_toolbar</item>
         <item name="titleTextColor">#FFFFFF</item>
         <item name="subtitleTextColor">#DBEAFE</item>
+        <item name="android:minHeight">60dp</item>
+        <item name="android:elevation">3dp</item>
+        <item name="android:theme">@style/ThemeOverlay.YtUploader.Toolbar</item>
+    </style>
+
+    <style name="ThemeOverlay.YtUploader.Toolbar" parent="ThemeOverlay.AppCompat.Dark.ActionBar">
+        <item name="colorControlNormal">#FFFFFF</item>
+        <item name="android:textColorPrimary">#FFFFFF</item>
     </style>
 
     <style name="Widget.YtUploader.Card" parent="">
         <item name="android:background">@drawable/bg_card</item>
         <item name="android:padding">16dp</item>
+        <item name="android:elevation">2dp</item>
     </style>
 
     <style name="Widget.YtUploader.SectionLabel" parent="">
-        <item name="android:textSize">12sp</item>
+        <item name="android:textSize">11sp</item>
         <item name="android:textStyle">bold</item>
         <item name="android:textColor">@color/primary_bright</item>
-        <item name="android:letterSpacing">0.04</item>
+        <item name="android:letterSpacing">0.08</item>
     </style>
 
     <style name="Widget.YtUploader.FieldLabel" parent="">
@@ -106,5 +121,11 @@
         <item name="colorOnSurface">@color/text</item>
         <item name="colorPrimary">@color/primary_bright</item>
         <item name="android:backgroundTint">@color/card</item>
+        <item name="shapeAppearanceOverlay">@style/ShapeAppearance.YtUploader.Dialog</item>
+    </style>
+
+    <style name="ShapeAppearance.YtUploader.Dialog" parent="">
+        <item name="cornerFamily">rounded</item>
+        <item name="cornerSize">22dp</item>
     </style>
 </resources>

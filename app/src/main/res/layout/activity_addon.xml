@@ -31,32 +31,41 @@
             android:orientation="vertical"
             android:padding="16dp">
 
-            <!-- Quick Vid Kraken Download -->
+            <!-- Quick YouTube Download -->
             <LinearLayout
-                style="@style/Widget.YtUploader.Card"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:background="@drawable/bg_hero"
+                android:orientation="vertical"
+                android:padding="18dp"
+                android:elevation="3dp">
 
                 <TextView
-                    style="@style/Widget.YtUploader.SectionLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="DOWNLOADER VIDEO YOUTUBE" />
+                    android:letterSpacing="0.08"
+                    android:text="DOWNLOADER VIDEO YOUTUBE"
+                    android:textColor="@color/hero_text_soft"
+                    android:textSize="11sp"
+                    android:textStyle="bold" />
 
                 <TextView
-                    style="@style/Widget.YtUploader.FieldLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="Unduh video MP4 (360p–4K) atau audio (MP3/AAC) dari link YouTube." />
+                    android:layout_marginTop="6dp"
+                    android:text="Unduh video MP4 (360p–4K) atau audio dari link YouTube."
+                    android:textColor="@color/hero_text_soft"
+                    android:textSize="12sp" />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/directDownloadButton"
+                    style="@style/Widget.YtUploader.Button"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="Unduh Video YouTube" />
+                    android:layout_marginTop="12dp"
+                    android:backgroundTint="@color/hero_text"
+                    android:text="Unduh Video YouTube"
+                    android:textColor="@color/primary_dark" />
             </LinearLayout>
 
             <!-- Katalog Filter -->
@@ -71,7 +80,7 @@
                     style="@style/Widget.YtUploader.SectionLabel"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:text="KATALOG MINEID" />
+                    android:text="KATALOG ADDON" />
 
                 <EditText
                     android:id="@+id/searchInput"
@@ -146,10 +155,11 @@
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/nav_bg"
+        android:background="@drawable/bg_bottom_nav"
         app:itemIconTint="@color/bottom_nav_colors"
         app:itemTextColor="@color/bottom_nav_colors"
         app:labelVisibilityMode="labeled"
+        android:elevation="8dp"
         app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>
     <com.google.android.material.navigation.NavigationView
@@ -157,5 +167,9 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:layout_gravity="start"
+        android:background="@color/card"
+        app:itemIconTint="@color/side_menu_colors"
+        app:itemTextColor="@color/side_menu_colors"
+        app:itemBackground="?attr/selectableItemBackground"
         app:menu="@menu/side_menu" />
 </androidx.drawerlayout.widget.DrawerLayout>

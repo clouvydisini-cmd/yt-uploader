@@ -82,20 +82,21 @@ class DashboardActivity : AppCompatActivity() {
             val emptyCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_card)
-                val p = (18 * density).toInt()
+                val p = (20 * density).toInt()
                 setPadding(p, p, p, p)
+                elevation = 2 * density
             }
             emptyCard.addView(TextView(this).apply {
                 text = "Belum ada video terunggah"
-                textSize = 14f
+                textSize = 15f
                 setTypeface(null, Typeface.BOLD)
                 setTextColor(getColor(R.color.text))
             })
             emptyCard.addView(TextView(this).apply {
-                text = "Klik item di tab Addon untuk mulai upload."
+                text = "Buka tab Addon, pilih item, lalu upload."
                 textSize = 12f
                 setTextColor(getColor(R.color.text_muted))
-                setPadding(0, (4 * density).toInt(), 0, 0)
+                setPadding(0, (6 * density).toInt(), 0, 0)
             })
             videoListContainer.addView(emptyCard)
             totalViewsText.text = "0"
@@ -144,8 +145,9 @@ class DashboardActivity : AppCompatActivity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundResource(R.drawable.bg_card)
-            val p = (14 * density).toInt()
+            val p = (16 * density).toInt()
             setPadding(p, p, p, p)
+            elevation = 2 * density
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT

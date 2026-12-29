@@ -42,28 +42,53 @@ class StatusActivity : AppCompatActivity() {
         val q = UploadQueue.load(this)
         queueEmpty.visibility = if (q.isEmpty()) View.VISIBLE else View.GONE
         for (item in q) {
-            val tv = TextView(this).apply {
-                text = "${item.title}\nStatus: menunggu diproses"
-                setPadding(0, 8, 0, 8)
-                setTextColor(getColor(R.color.text))
-                isClickable = true
-                setOnClickListener { showQueuePopup(item) }
-            }
-            queueList.addView(tv)
+            queueList.addView(itemCard(
+                title = item.title,
+                subtitle = "Menunggu diproses",
+                onClick = { showQueuePopup(item) }
+            ))
         }
         historyList.removeAllViews()
         val h = UploadHistory.load(this)
         historyEmpty.visibility = if (h.isEmpty()) View.VISIBLE else View.GONE
+        val dateFormat = SimpleDateFormat("dd MMM yyyy HH:mm", Locale.getDefault())
         for (v in h) {
-            val tv = TextView(this).apply {
-                text = "${v.title}\nvideoId: ${v.videoId}"
-                setPadding(0, 8, 0, 8)
-                setTextColor(getColor(R.color.text))
-                isClickable = true
-                setOnClickListener { showHistoryPopup(v) }
-            }
-            historyList.addView(tv)
+            historyList.addView(itemCard(
+                title = v.title,
+                subtitle = "Terunggah ${dateFormat.format(Date(v.uploadedAt))}",
+                onClick = { showHistoryPopup(v) }
+            ))
         }
+    }
+
+    private fun itemCard(title: String, subtitle: String, onClick: () -> Unit): LinearLayout {
+        val density = resources.displayMetrics.density
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundResource(R.drawable.bg_card)
+            val p = (14 * density).toInt()
+            setPadding(p, p, p, p)
+            isClickable = true
+            elevation = 2 * density
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = (10 * density).toInt() }
+            setOnClickListener { onClick() }
+        }
+        card.addView(TextView(this).apply {
+            text = title.ifBlank { "(tanpa judul)" }
+            textSize = 14f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(getColor(R.color.text))
+        })
+        card.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 12f
+            setTextColor(getColor(R.color.text_muted))
+            setPadding(0, (4 * density).toInt(), 0, 0)
+        })
+        return card
     }
 
     private fun showQueuePopup(item: QueueItem) {

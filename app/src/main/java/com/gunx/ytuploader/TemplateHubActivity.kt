@@ -12,13 +12,13 @@ class TemplateHubActivity : AppCompatActivity() {
         val toolbar = findViewById<androidx.appcompat.widget.Toolbar>(R.id.toolbar)
         setSupportActionBar(toolbar)
         Sidebar.setup(this)
-        findViewById<android.widget.Button>(R.id.wmButton).setOnClickListener {
+        findViewById<android.view.View>(R.id.wmButton).setOnClickListener {
             startActivity(Intent(this, WatermarkActivity::class.java))
         }
-        findViewById<android.widget.Button>(R.id.titleButton).setOnClickListener {
+        findViewById<android.view.View>(R.id.titleButton).setOnClickListener {
             startActivity(Intent(this, TitleTemplateActivity::class.java))
         }
-        findViewById<android.widget.Button>(R.id.descButton).setOnClickListener {
+        findViewById<android.view.View>(R.id.descButton).setOnClickListener {
             startActivity(Intent(this, DescriptionActivity::class.java))
         }
         setupBottomNav(R.id.nav_watermark)

@@ -75,7 +75,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
             val mime = mimeFor(videoFile.name)
             val videoId = withContext(Dispatchers.IO) {
-                Uploader.upload(token, tmp, mime, item.title, fullDesc, item.privacy) { _, _ -> }
+                Uploader.upload(token, tmp, mime, item.title, fullDesc, "public") { _, _ -> }
             }
 
             // Thumbnail
@@ -163,10 +163,11 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         File(path).name.substringBeforeLast('.').replace(Regex("[^A-Za-z0-9 _-]"), " ").trim()
 
     private fun buildDescription(desc: String, shortlink: String?, template: String, keyword: String): String {
+        val link = shortlink?.trim().orEmpty()
         val parts = mutableListOf<String>()
         if (desc.isNotBlank()) parts.add(desc.trim())
-        if (shortlink != null && shortlink.isNotBlank()) parts.add(shortlink.trim())
-        val tmpl = template.trim()
+        if (link.isNotEmpty()) parts.add("Link Download : $link")
+        val tmpl = template.trim().replace("{link}", link)
         if (tmpl.isNotBlank()) parts.add(tmpl)
         val tags = HashtagGenerator.generate(keyword).joinToString(" ")
         if (tags.isNotBlank()) parts.add(tags)

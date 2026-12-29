@@ -59,8 +59,9 @@ class QueueActivity : AppCompatActivity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_card)
-                val p = (14 * density).toInt()
+                val p = (16 * density).toInt()
                 setPadding(p, p, p, p)
+                elevation = 2 * density
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
@@ -79,8 +80,12 @@ class QueueActivity : AppCompatActivity() {
                 setTextColor(getColor(R.color.text_muted))
                 setPadding(0, (4 * density).toInt(), 0, 0)
             })
-            val btn = Button(this).apply {
+            val btn = com.google.android.material.button.MaterialButton(
+                this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
                 text = "Hapus dari Antrian"
+                isAllCaps = false
+                setTextColor(getColor(R.color.danger))
                 setOnClickListener {
                     AlertDialog.Builder(this@QueueActivity)
                         .setTitle("Hapus dari antrian?")

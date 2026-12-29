@@ -9,7 +9,7 @@ import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
 /**
- * Pengelola terpusat token OAuth Google YouTube (dipakai MainActivity, DashboardActivity, UploadWorker).
+ * Pengelola terpusat token OAuth Google YouTube (dipakai DashboardActivity, SettingsActivity, UploadWorker).
  */
 object TokenManager {
 

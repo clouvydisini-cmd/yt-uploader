@@ -77,11 +77,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var saveRefreshTokenButton: Button
     private lateinit var addonListUrlInput: EditText
     private lateinit var dlcBaseUrlInput: EditText
-    private lateinit var streamBaseUrlInput: EditText
-    private lateinit var streamApiKeyInput: EditText
-    private lateinit var vidKrakenFormatSpinner: Spinner
-    private lateinit var checkVidKrakenButton: Button
-    private lateinit var vidKrakenStatusText: TextView
+    private lateinit var snapFormatSpinner: Spinner
     private lateinit var dlcApiKeyInput: EditText
     private lateinit var addonSaveButton: Button
     private lateinit var themeToggleButton: Button
@@ -141,17 +137,13 @@ class SettingsActivity : AppCompatActivity() {
         saveRefreshTokenButton = findViewById(R.id.saveRefreshTokenButton)
         addonListUrlInput = findViewById(R.id.addonListUrlInput)
         dlcBaseUrlInput = findViewById(R.id.dlcBaseUrlInput)
-        streamBaseUrlInput = findViewById(R.id.streamBaseUrlInput)
-        streamApiKeyInput = findViewById(R.id.streamApiKeyInput)
-        vidKrakenFormatSpinner = findViewById(R.id.vidKrakenFormatSpinner)
-        checkVidKrakenButton = findViewById(R.id.checkVidKrakenButton)
-        vidKrakenStatusText = findViewById(R.id.vidKrakenStatusText)
+        snapFormatSpinner = findViewById(R.id.snapFormatSpinner)
         dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
         addonSaveButton = findViewById(R.id.addonSaveButton)
         themeToggleButton = findViewById(R.id.themeToggleButton)
 
-        val formatLabels = VidKrakenApi.SUPPORTED_FORMATS.map { VidKrakenApi.formatLabel(it) }
-        vidKrakenFormatSpinner.adapter = ArrayAdapter(
+        val formatLabels = SnapAnyApi.SUPPORTED_FORMATS.map { SnapAnyApi.formatLabel(it) }
+        snapFormatSpinner.adapter = ArrayAdapter(
             this,
             android.R.layout.simple_spinner_dropdown_item,
             formatLabels
@@ -168,15 +160,11 @@ class SettingsActivity : AppCompatActivity() {
         dlcBaseUrlInput.setText(
             MineIdClient.normalizeBaseUrl(prefs.getString("addon_dlc_base_url", ""))
         )
-        streamBaseUrlInput.setText(
-            VidKrakenApi.normalizeBaseUrl(prefs.getString("addon_stream_base_url", ""))
-        )
-        streamApiKeyInput.setText(prefs.getString("addon_stream_api_key", "").orEmpty())
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
 
-        val savedFormat = VidKrakenApi.normalizeFormat(prefs.getString("vidkraken_format", VidKrakenApi.DEFAULT_FORMAT))
-        val formatIndex = VidKrakenApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
-        vidKrakenFormatSpinner.setSelection(formatIndex)
+        val savedFormat = SnapAnyApi.normalizeFormat(prefs.getString("snapany_format", "best"))
+        val formatIndex = SnapAnyApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
+        snapFormatSpinner.setSelection(formatIndex)
 
         versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
 
@@ -205,7 +193,6 @@ class SettingsActivity : AppCompatActivity() {
         }
         getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
-        checkVidKrakenButton.setOnClickListener { checkVidKrakenAccount() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
         themeToggleButton.setOnClickListener {
             val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -222,35 +209,6 @@ class SettingsActivity : AppCompatActivity() {
         super.onResume()
         AutoUpdater.resumePendingInstall(this)
         refreshLoginStatus()
-    }
-
-    private fun checkVidKrakenAccount() {
-        val baseUrl = VidKrakenApi.normalizeBaseUrl(streamBaseUrlInput.text.toString())
-        val apiKey = streamApiKeyInput.text.toString().trim()
-        if (apiKey.isEmpty()) {
-            vidKrakenStatusText.text = "Isi API key Vid Kraken dulu."
-            return
-        }
-        checkVidKrakenButton.isEnabled = false
-        vidKrakenStatusText.text = "Mengecek akun & saldo Vid Kraken..."
-        lifecycleScope.launch {
-            try {
-                val info = VidKrakenApi.getAccount(apiKey, baseUrl)
-                val bw = info.bandwidthMb?.let { b ->
-                    if (b.unlimited) "Unlimited" else "${b.remaining} MB / ${b.granted} MB"
-                } ?: "-"
-                val dl = info.downloadCount?.let { d ->
-                    if (d.unlimited) "Unlimited" else "${d.remaining} / ${d.granted}"
-                } ?: "-"
-                vidKrakenStatusText.text =
-                    "Aktif: ${info.email.ifBlank { info.name }}\n" +
-                        "Plan: ${info.planId} | Bandwidth sisa: $bw | Download sisa: $dl"
-            } catch (e: Exception) {
-                vidKrakenStatusText.text = "Gagal cek akun: ${e.message.orEmpty()}"
-            } finally {
-                checkVidKrakenButton.isEnabled = true
-            }
-        }
     }
 
     private fun refreshLoginStatus() {
@@ -405,23 +363,19 @@ class SettingsActivity : AppCompatActivity() {
     }
 
     private fun saveAddonConfig() {
-        val selectedFormat = VidKrakenApi.SUPPORTED_FORMATS.getOrElse(
-            vidKrakenFormatSpinner.selectedItemPosition
-        ) { VidKrakenApi.DEFAULT_FORMAT }
+        val selectedFormat = SnapAnyApi.SUPPORTED_FORMATS.getOrElse(
+            snapFormatSpinner.selectedItemPosition
+        ) { "best" }
         val dlcBase = MineIdClient.normalizeBaseUrl(dlcBaseUrlInput.text.toString())
-        val streamBase = VidKrakenApi.normalizeBaseUrl(streamBaseUrlInput.text.toString())
         dlcBaseUrlInput.setText(dlcBase)
-        streamBaseUrlInput.setText(streamBase)
 
         getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
             .putString("addon_list_url", addonListUrlInput.text.toString().trim())
             .putString("addon_dlc_base_url", dlcBase)
-            .putString("addon_stream_base_url", streamBase)
-            .putString("addon_stream_api_key", streamApiKeyInput.text.toString().trim())
-            .putString("vidkraken_format", selectedFormat)
+            .putString("snapany_format", selectedFormat)
             .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
             .apply()
-        Toast.makeText(this, "Konfigurasi MineID & Downloader disimpan ($selectedFormat)", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Konfigurasi MineID & downloader disimpan", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveSafelinkToken() {

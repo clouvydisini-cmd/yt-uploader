@@ -76,7 +76,7 @@ class AddonActivity : AppCompatActivity() {
 
         refreshButton.setOnClickListener { loadAddons() }
         loadMoreButton.setOnClickListener { loadAddons(append = true) }
-        directDownloadButton.setOnClickListener { showDirectVidKrakenDialog() }
+        directDownloadButton.setOnClickListener { showSnapAnyDownloadDialog() }
         searchInput.imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
         searchInput.setOnEditorActionListener { _, actionId, event ->
             val isSearch = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
@@ -164,14 +164,15 @@ class AddonActivity : AppCompatActivity() {
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 setBackgroundResource(R.drawable.bg_card)
-                val p = (14 * density).toInt()
+                val p = (16 * density).toInt()
                 setPadding(p, p, p, p)
                 isClickable = true
                 isFocusable = true
+                elevation = 2 * density
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { bottomMargin = (10 * density).toInt() }
+                ).apply { bottomMargin = (12 * density).toInt() }
                 setOnClickListener { confirmSchedule(item) }
             }
 
@@ -187,7 +188,7 @@ class AddonActivity : AppCompatActivity() {
                 setPadding((8 * density).toInt(), (3 * density).toInt(), (8 * density).toInt(), (3 * density).toInt())
             }
             val srcBadge = TextView(this).apply {
-                text = if (item.videoIsYouTube) "YT → VidKraken" else "Direct Video"
+                text = if (item.videoIsYouTube) "YT → SnapAny" else "Direct Video"
                 textSize = 11f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.accent))
@@ -204,10 +205,10 @@ class AddonActivity : AppCompatActivity() {
 
             card.addView(TextView(this).apply {
                 text = item.title
-                textSize = 15f
+                textSize = 16f
                 setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(getColor(R.color.text))
-                setPadding(0, (8 * density).toInt(), 0, (2 * density).toInt())
+                setPadding(0, (10 * density).toInt(), 0, (3 * density).toInt())
             })
 
             val subParts = mutableListOf<String>()
@@ -224,14 +225,18 @@ class AddonActivity : AppCompatActivity() {
             }
 
             if (!item.packageUrl.isNullOrBlank()) {
-                val dlBtn = Button(this).apply {
+                val dlBtn = com.google.android.material.button.MaterialButton(
+                    this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+                ).apply {
                     text = "Unduh addon (${MineIdClient.formatSize(item.fileSizeBytes)})"
+                    isAllCaps = false
                     textSize = 12f
+                    setTextColor(getColor(R.color.primary))
                     setOnClickListener { downloadAddon(item) }
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT,
                         LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { topMargin = (8 * density).toInt() }
+                    ).apply { topMargin = (10 * density).toInt() }
                 }
                 card.addView(dlBtn)
             }
@@ -408,7 +413,7 @@ class AddonActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun showDirectVidKrakenDialog() {
+    private fun showSnapAnyDownloadDialog() {
         if (busy) return
         val cfg = MediaFireBridge.config(this)
 
@@ -484,7 +489,6 @@ class AddonActivity : AppCompatActivity() {
                         videoPath = result.file.absolutePath,
                         title = finalTitle,
                         desc = "",
-                        privacy = "unlisted",
                         addonLink = "",
                         addonShortlink = null,
                         descTemplate = "",
@@ -565,7 +569,7 @@ class AddonActivity : AppCompatActivity() {
                     }
                 }
 
-                // 2. Unduh video (YouTube lewat Vid Kraken API v2 / non-YouTube langsung).
+                // 2. Unduh video (YouTube lewat SnapAny / non-YouTube langsung).
                 MediaFireBridge.downloadVideo(this@AddonActivity, item, videoFile) { msg ->
                     runOnUiThread { statusText.text = msg }
                 }
@@ -616,7 +620,6 @@ class AddonActivity : AppCompatActivity() {
                     videoPath = videoFile.absolutePath,
                     title = finalTitle,
                     desc = item.description,
-                    privacy = "unlisted",
                     addonLink = mediafireLink,
                     addonShortlink = shortlink,
                     descTemplate = loadFirstDescTemplate(),

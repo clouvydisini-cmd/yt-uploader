@@ -17,7 +17,7 @@
         style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:title="Status Upload" />
+        app:title="Status app:title="Status Upload"amp; Antrian" />
 
     <ScrollView
         android:layout_width="match_parent"
@@ -82,10 +82,11 @@
         android:id="@+id/bottomNav"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:background="@color/nav_bg"
+        android:background="@drawable/bg_bottom_nav"
         app:itemIconTint="@color/bottom_nav_colors"
         app:itemTextColor="@color/bottom_nav_colors"
         app:labelVisibilityMode="labeled"
+        android:elevation="8dp"
         app:menu="@menu/bottom_nav_menu" />
 </LinearLayout>
     <com.google.android.material.navigation.NavigationView
@@ -93,5 +94,9 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:layout_gravity="start"
+        android:background="@color/card"
+        app:itemIconTint="@color/side_menu_colors"
+        app:itemTextColor="@color/side_menu_colors"
+        app:itemBackground="?attr/selectableItemBackground"
         app:menu="@menu/side_menu" />
 </androidx.drawerlayout.widget.DrawerLayout>

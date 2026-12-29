@@ -17,7 +17,7 @@
         style="@style/Widget.YtUploader.Toolbar"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        app:navigationIcon="@android:drawable/ic_menu_revert"
+        app:navigationIcon="@drawable/ic_back"
         app:title="Template Judul" />
 
     <ScrollView
@@ -89,5 +89,9 @@
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:layout_gravity="start"
+        android:background="@color/card"
+        app:itemIconTint="@color/side_menu_colors"
+        app:itemTextColor="@color/side_menu_colors"
+        app:itemBackground="?attr/selectableItemBackground"
         app:menu="@menu/side_menu" />
 </androidx.drawerlayout.widget.DrawerLayout>
