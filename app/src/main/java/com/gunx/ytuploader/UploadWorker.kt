@@ -4,14 +4,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
-import android.graphics.BitmapFactory
+import android.content.pm.ServiceInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -23,11 +25,12 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        AppLog.init(ctx)
         val queue = UploadQueue.load(ctx)
         if (queue.isEmpty()) return Result.success()
 
         if (UploadSchedule.uploadsToday(prefs) >= UploadSchedule.slots.size) {
-            notify(ctx, "Limit upload hari ini habis. Sisa antrian menunggu besok.")
+            notifyStatus(ctx, "Limit upload hari ini habis. Sisa antrian menunggu besok.")
             scheduleNext(ctx)
             return Result.success()
         }
@@ -35,20 +38,26 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val item = queue.first()
         val videoFile = File(item.videoPath)
         if (!videoFile.exists()) {
+            AppLog.log("UPLOAD", "File video tidak ditemukan: ${item.videoPath}")
             UploadQueue.remove(ctx, item.id)
-            notify(ctx, "File video tidak ditemukan: ${item.title}")
+            notifyStatus(ctx, "File video tidak ditemukan: ${item.title}")
             scheduleNext(ctx)
             return Result.success()
         }
 
         val token = TokenManager.getStoredToken(ctx)
         if (token == null) {
-            notify(ctx, "Login YouTube diperlukan untuk memproses antrian.")
+            AppLog.log("UPLOAD", "Login YouTube diperlukan untuk ${item.title}")
+            notifyStatus(ctx, "Login YouTube diperlukan untuk memproses antrian. Buka Pengaturan lalu login ulang.")
             return Result.failure()
         }
 
+        // Jalankan sebagai foreground supaya upload panjang tidak dibatalkan sistem di tengah jalan.
+        runCatching { setUploadingForeground(item.title) }
+
         val tmp = videoFile
         try {
+            AppLog.log("UPLOAD", "Proses antrian: ${item.title} (${videoFile.length()} byte)")
             var shortlink: String? = item.addonShortlink
             if (shortlink == null && item.addonLink.isNotBlank()) {
                 val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
@@ -58,10 +67,11 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                             SafelinkuApi.createShortlink(apiToken, item.addonLink)
                         }
                     } catch (e: Exception) {
-                        notify(ctx, "Safelinku gagal: ${e.message.orEmpty()}")
+                        AppLog.log("SAFELINKU", "Gagal: ${e.javaClass.simpleName}: ${e.message}")
+                        notifyStatus(ctx, "Safelinku gagal: ${e.message.orEmpty()} (pakai link MediaFire)")
                     }
                 } else {
-                    notify(ctx, "Token Safelinku kosong, pakai link MediaFire langsung")
+                    notifyStatus(ctx, "Token Safelinku kosong, pakai link MediaFire langsung")
                 }
             }
             // fallback ke link MediaFire langsung jika shortlink tidak ada
@@ -83,10 +93,11 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                         withContext(Dispatchers.IO) {
                             Uploader.uploadThumbnail(token, videoId, f)
                         }
-                        notify(ctx, "Thumbnail terpasang: ${item.title}")
+                        notifyStatus(ctx, "Thumbnail terpasang: ${item.title}")
                     }
                 } catch (e: Exception) {
-                    notify(ctx, "Thumbnail gagal ${item.title}: ${e.message.orEmpty()}")
+                    AppLog.log("THUMB", "Gagal thumbnail ${item.title}: ${e.message}")
+                    notifyStatus(ctx, "Thumbnail gagal ${item.title}: ${e.message.orEmpty()}")
                 }
             }
 
@@ -94,19 +105,66 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             UploadHistory.add(ctx, item.title, videoId, shortlink)
             UploadQueue.remove(ctx, item.id)
             UploadQueue.deleteFiles(ctx, item)
-            notify(ctx, "Upload selesai: ${item.title}")
+            AppLog.log("UPLOAD", "Sukses ${item.title} -> videoId=$videoId")
+            notifyStatus(ctx, "Upload selesai: ${item.title}")
 
             scheduleNext(ctx)
             return Result.success()
+        } catch (e: CancellationException) {
+            // Jangan dianggap gagal dan jangan retry otomatis: mencegah notifikasi spam dan video ganda.
+            AppLog.log("UPLOAD", "Upload dibatalkan sistem: ${item.title}")
+            throw e
         } catch (e: Exception) {
+            AppLog.log(
+                "UPLOAD",
+                "Gagal upload ${item.title}: ${e.javaClass.name}: ${e.message}\n${e.stackTraceToString().take(4000)}"
+            )
+            val httpCode = (e as? Uploader.UploadException)?.httpCode ?: 0
+            val permanent = httpCode == 400 || httpCode == 401 || httpCode == 403 || httpCode == 404
+            if (permanent) {
+                // Error permanen: berhenti retry agar tidak spam dan tidak membuat video ganda di YouTube.
+                notifyStatus(
+                    ctx,
+                    "Gagal upload ${item.title}: ${e.message.orEmpty()}\n" +
+                        "Lihat menu Log untuk detail. Item dikeluarkan dari antrian."
+                )
+                UploadQueue.remove(ctx, item.id)
+                UploadQueue.deleteFiles(ctx, item)
+                scheduleNext(ctx)
+                return Result.failure()
+            }
             val reason = if (e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException) {
                 "tidak ada koneksi internet / DNS gagal. Antrian dicoba lagi otomatis."
             } else {
                 e.message.orEmpty()
             }
-            notify(ctx, "Gagal upload ${item.title}: $reason")
+            notifyStatus(ctx, "Gagal upload ${item.title}: $reason")
             return Result.retry()
         }
+    }
+
+    private suspend fun setUploadingForeground(title: String) {
+        val ctx = applicationContext
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (nm.getNotificationChannel("fg_upload") == null) {
+                nm.createNotificationChannel(
+                    NotificationChannel("fg_upload", "Upload berjalan", NotificationManager.IMPORTANCE_LOW)
+                )
+            }
+        }
+        val notif = NotificationCompat.Builder(ctx, "fg_upload")
+            .setSmallIcon(android.R.drawable.stat_sys_upload)
+            .setContentTitle("YT Uploader")
+            .setContentText("Mengunggah: $title")
+            .setOngoing(true)
+            .build()
+        val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            ForegroundInfo(9998, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+        } else {
+            ForegroundInfo(9998, notif)
+        }
+        setForeground(info)
     }
 
     private fun deriveName(path: String): String =
@@ -143,7 +201,8 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.KEEP, req)
     }
 
-    private fun notify(ctx: Context, text: String) {
+    /** Satu ID notifikasi tetap supaya notifikasi baru mengganti yang lama, tidak menumpuk. */
+    private fun notifyStatus(ctx: Context, text: String) {
         val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val ch = NotificationChannel("upload_queue", "Antrian Upload", NotificationManager.IMPORTANCE_DEFAULT)
@@ -153,12 +212,15 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             .setSmallIcon(android.R.drawable.stat_sys_upload)
             .setContentTitle("YT Uploader")
             .setContentText(text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setAutoCancel(true)
             .build()
-        nm.notify(System.currentTimeMillis().toInt(), n)
+        nm.notify(NOTIF_ID_STATUS, n)
     }
 
     companion object {
+        private const val NOTIF_ID_STATUS = 8801
+
         fun schedule(ctx: Context) {
             val delay = UploadSchedule.nextSlotDelayMillis()
             val req = OneTimeWorkRequestBuilder<UploadWorker>()

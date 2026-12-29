@@ -129,6 +129,7 @@ class AddonActivity : AppCompatActivity() {
                 }
             } catch (e: Exception) {
                 if (!append) addonList.removeAllViews()
+                AppLog.log("ADDON", "Gagal memuat katalog: ${e.javaClass.simpleName}: ${e.message}")
                 statusText.text = "Gagal memuat katalog: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE
@@ -388,6 +389,7 @@ class AddonActivity : AppCompatActivity() {
                 Toast.makeText(this@AddonActivity, "Download Vid Kraken selesai", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
                 outFile.delete()
+                AppLog.log("VIDKRAKEN", "Gagal download: ${e.javaClass.simpleName}: ${e.message}")
                 statusText.text = "Gagal Vid Kraken: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE
@@ -500,6 +502,7 @@ class AddonActivity : AppCompatActivity() {
                     "Antrian: ${UploadQueue.count(this@AddonActivity)}. Slot berikutnya: $next"
                 Toast.makeText(this@AddonActivity, "Masuk antrian upload", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
+                AppLog.log("ADDON", "Gagal menjadwalkan ${item.title}: ${e.javaClass.simpleName}: ${e.message}\n${e.stackTraceToString().take(2000)}")
                 videoFile.delete()
                 thumbTmp.delete()
                 pkgTmp.delete()
@@ -546,6 +549,10 @@ class AddonActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
         if (item.itemId == R.id.action_settings) {
             startActivity(Intent(this, SettingsActivity::class.java))
+            return true
+        }
+        if (item.itemId == R.id.action_log) {
+            startActivity(Intent(this, LogActivity::class.java))
             return true
         }
         return super.onOptionsItemSelected(item)

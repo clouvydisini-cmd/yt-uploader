@@ -6,4 +6,8 @@
         android:icon="@android:drawable/ic_menu_preferences"
         android:title="Pengaturan"
         app:showAsAction="always" />
+    <item
+        android:id="@+id/action_log"
+        android:title="Log"
+        app:showAsAction="never" />
 </menu>

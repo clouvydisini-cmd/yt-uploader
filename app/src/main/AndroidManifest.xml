@@ -9,6 +9,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
+        android:name=".YtUploaderApp"
         android:allowBackup="true"
         android:label="@string/app_name"
         android:supportsRtl="true"
@@ -37,6 +38,7 @@
         <activity android:name=".DescriptionActivity" android:exported="false" />
         <activity android:name=".SettingsActivity" android:exported="false" />
         <activity android:name=".AddonActivity" android:exported="false" />
+        <activity android:name=".LogActivity" android:exported="false" />
         <activity android:name=".OAuthCallbackActivity" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

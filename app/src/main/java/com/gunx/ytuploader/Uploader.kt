@@ -24,7 +24,20 @@ object Uploader {
 
     private val JSON = "application/json; charset=UTF-8".toMediaType()
 
-    class UploadException(message: String) : IOException(message)
+    class UploadException(message: String, val httpCode: Int = 0) : IOException(message)
+
+    private fun parseGoogleError(body: String): String {
+        return try {
+            val err = JSONObject(body).optJSONObject("error")
+            val msg = err?.optString("message").orEmpty()
+            val reason = err?.optJSONArray("errors")?.optJSONObject(0)?.optString("reason").orEmpty()
+            if (msg.isNotBlank() || reason.isNotBlank()) {
+                msg + (if (reason.isNotBlank()) " [$reason]" else "")
+            } else body.take(300)
+        } catch (_: Exception) {
+            body.take(300)
+        }
+    }
 
     /**
      * Unduh file video dari link langsung ke [dest].
@@ -85,12 +98,15 @@ object Uploader {
         onProgress: (Long, Long) -> Unit
     ): String {
         val size = file.length()
+        // YouTube menolak karakter < dan > serta judul > 100 / deskripsi > 5000 karakter.
+        val safeTitle = title.replace("<", "").replace(">", "").trim().take(100).ifBlank { "Video" }
+        val safeDesc = description.replace("<", "").replace(">", "").take(4990)
         val metadata = JSONObject()
             .put(
                 "snippet",
                 JSONObject()
-                    .put("title", title)
-                    .put("description", description)
+                    .put("title", safeTitle)
+                    .put("description", safeDesc)
                     .put("categoryId", "22")
             )
             .put(
@@ -105,6 +121,7 @@ object Uploader {
         val hosts = listOf("www.googleapis.com", "youtube.googleapis.com", "googleapis.com")
         var uploadUrl: String? = null
         var lastNetError: Exception? = null
+        AppLog.log("UPLOAD", "Mulai upload judul=\"$safeTitle\" ukuran=$size mime=$mime privacy=$privacy")
         for (host in hosts) {
             val initReq = Request.Builder()
                 .url("https://$host/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status")
@@ -116,14 +133,22 @@ object Uploader {
             try {
                 uploadUrl = client.newCall(initReq).execute().use { resp ->
                     if (!resp.isSuccessful) {
-                        throw UploadException("Gagal memulai upload (HTTP ${resp.code}): ${resp.body?.string().orEmpty()}")
+                        val bodyText = resp.body?.string().orEmpty()
+                        AppLog.log("UPLOAD", "Init $host HTTP ${resp.code}: ${bodyText.take(1500)}")
+                        throw UploadException(
+                            "Gagal memulai upload (HTTP ${resp.code}): ${parseGoogleError(bodyText)}",
+                            resp.code
+                        )
                     }
+                    AppLog.log("UPLOAD", "Init $host HTTP ${resp.code} OK")
                     resp.header("Location") ?: throw UploadException("Server tidak memberi alamat upload")
                 }
                 break
             } catch (e: java.net.UnknownHostException) {
+                AppLog.log("UPLOAD", "Init $host gagal DNS: ${e.message}")
                 lastNetError = e
             } catch (e: java.net.ConnectException) {
+                AppLog.log("UPLOAD", "Init $host gagal koneksi: ${e.message}")
                 lastNetError = e
             }
         }
@@ -161,15 +186,19 @@ object Uploader {
             .put(body)
             .build()
 
+        AppLog.log("UPLOAD", "Kirim file video ke URL upload...")
         client.newCall(putReq).execute().use { resp ->
             val text = resp.body?.string().orEmpty()
             if (!resp.isSuccessful) {
-                throw UploadException("Upload gagal (HTTP ${resp.code}): $text")
+                AppLog.log("UPLOAD", "PUT HTTP ${resp.code}: ${text.take(1500)}")
+                throw UploadException("Upload gagal (HTTP ${resp.code}): ${parseGoogleError(text)}", resp.code)
             }
             val id = JSONObject(text).optString("id")
             if (id.isEmpty()) {
-                throw UploadException("ID video tidak ditemukan di respons: $text")
+                AppLog.log("UPLOAD", "Respons PUT tanpa id: ${text.take(800)}")
+                throw UploadException("ID video tidak ditemukan di respons: ${text.take(300)}")
             }
+            AppLog.log("UPLOAD", "Selesai upload videoId=$id")
             return id
         }
     }

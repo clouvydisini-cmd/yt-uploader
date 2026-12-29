@@ -543,6 +543,7 @@ class MainActivity : AppCompatActivity() {
                 val linkNote = if (linkForDesc != null) " (link download masuk deskripsi)" else " (tidak ada link download di deskripsi)"
                 statusText.text = "Selesai: https://youtu.be/$videoId$linkNote"
             } catch (e: Exception) {
+                AppLog.log("MANUAL", "Gagal upload manual: ${e.javaClass.name}: ${e.message}\n${e.stackTraceToString().take(2000)}")
                 statusText.text = "Gagal: ${e.message.orEmpty()}"
             } finally {
                 progressBar.isIndeterminate = false
@@ -690,6 +691,10 @@ class MainActivity : AppCompatActivity() {
     override fun onOptionsItemSelected(item: android.view.MenuItem): Boolean {
         if (item.itemId == R.id.action_settings) {
             startActivity(Intent(this, SettingsActivity::class.java))
+            return true
+        }
+        if (item.itemId == R.id.action_log) {
+            startActivity(Intent(this, LogActivity::class.java))
             return true
         }
         return super.onOptionsItemSelected(item)

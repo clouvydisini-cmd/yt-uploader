@@ -204,6 +204,10 @@ class DashboardActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
             return true
         }
+        if (item.itemId == R.id.action_log) {
+            startActivity(Intent(this, LogActivity::class.java))
+            return true
+        }
         return super.onOptionsItemSelected(item)
     }
 }

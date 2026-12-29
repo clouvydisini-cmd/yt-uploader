@@ -33,8 +33,12 @@ object TokenManager {
             val fresh = refreshAccessToken(clientId, refreshToken)
             if (fresh != null) {
                 saveAccessToken(ctx, fresh)
+                AppLog.log("TOKEN", "Access token diperbarui lewat refresh token")
                 return fresh
             }
+            AppLog.log("TOKEN", "Refresh token gagal (lihat baris TOKEN sebelumnya)")
+        } else {
+            AppLog.log("TOKEN", "Access token kedaluwarsa dan refresh token / client ID kosong")
         }
         return null
     }
@@ -58,11 +62,16 @@ object TokenManager {
                 .post(body)
                 .build()
             client.newCall(req).execute().use { resp ->
-                if (!resp.isSuccessful) return null
-                val json = JSONObject(resp.body?.string().orEmpty())
+                val text = resp.body?.string().orEmpty()
+                if (!resp.isSuccessful) {
+                    AppLog.log("TOKEN", "Refresh HTTP ${resp.code}: ${text.take(800)}")
+                    return null
+                }
+                val json = JSONObject(text)
                 json.optString("access_token").takeIf { it.isNotBlank() }
             }
-        } catch (_: Exception) {
+        } catch (e: Exception) {
+            AppLog.log("TOKEN", "Refresh error: ${e.javaClass.simpleName}: ${e.message}")
             null
         }
     }
