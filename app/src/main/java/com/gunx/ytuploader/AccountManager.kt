@@ -68,27 +68,39 @@ object AccountManager {
 
     fun setCurrentAccount(ctx: Context, id: String, title: String, email: String = "", thumbnail: String = "") {
         if (id.isBlank()) return
-        // Migrate legacy data into the new account prefs once.
+        // Migrasi data lama (akun tunggal) ke akun baru hanya SATU KALI, agar akun
+        // berikutnya tidak mewarisi riwayat/kuota/hitungan upload akun sebelumnya.
+        val meta = metaPrefs(ctx)
+        val alreadyMigrated = meta.getBoolean("legacy_migrated", false)
         val acct = accountPrefs(ctx, id)
-        if (!acct.contains("yt_access_token") && !acct.contains("yt_refresh_token") && !acct.contains("upload_history")) {
+        if (!alreadyMigrated && !acct.contains("yt_access_token") && !acct.contains("yt_refresh_token") && !acct.contains("upload_history")) {
             val legacy = ctx.getSharedPreferences(LEGACY, Context.MODE_PRIVATE)
             val edit = acct.edit()
             for ((k, v) in legacy.all) {
-                when (v) {
-                    is String -> edit.putString(k, v)
-                    is Int -> edit.putInt(k, v)
-                    is Long -> edit.putLong(k, v)
-                    is Float -> edit.putFloat(k, v)
-                    is Boolean -> edit.putBoolean(k, v)
-                    is Set<*> -> @Suppress("UNCHECKED_CAST") edit.putStringSet(k, v as Set<String>)
+                // Hanya migrasikan data per-akun; konfigurasi global tetap di prefs "prefs".
+                if (k.startsWith("uploads_") || k == "upload_history" || k == "upload_queue") {
+                    // jangan salin hitungan/riwayat/antrean lama ke akun baru
+                } else {
+                    when (v) {
+                        is String -> edit.putString(k, v)
+                        is Int -> edit.putInt(k, v)
+                        is Long -> edit.putLong(k, v)
+                        is Float -> edit.putFloat(k, v)
+                        is Boolean -> edit.putBoolean(k, v)
+                        is Set<*> -> @Suppress("UNCHECKED_CAST") edit.putStringSet(k, v as Set<String>)
+                    }
                 }
             }
             edit.apply()
-            // Remove tokens from legacy so they are not reused for another account.
-            ctx.getSharedPreferences(LEGACY, Context.MODE_PRIVATE).edit()
-                .remove("yt_access_token").remove("yt_token_time").remove("yt_refresh_token")
+            // Hapus token/riwayat/antrean/hitungan dari legacy agar tidak dipakai ulang.
+            val le = ctx.getSharedPreferences(LEGACY, Context.MODE_PRIVATE).edit()
+            le.remove("yt_access_token").remove("yt_token_time").remove("yt_refresh_token")
                 .remove("upload_history").remove("upload_queue")
-                .apply()
+            for (k in ctx.getSharedPreferences(LEGACY, Context.MODE_PRIVATE).all.keys.toList()) {
+                if (k.startsWith("uploads_")) le.remove(k)
+            }
+            le.apply()
+            meta.edit().putBoolean("legacy_migrated", true).apply()
         }
 
         val accounts = listAccounts(ctx).toMutableList()
