@@ -191,7 +191,7 @@ object MediaFireBridge {
         }
     }
 
-    fun addonFromMineIdDetail(detail: MineIdClient.DlcDetail): AddonItem? {
+    suspend fun addonFromMineIdDetail(detail: MineIdClient.DlcDetail): AddonItem? {
         val rawCategory = firstNonBlank(detail.packType, detail.type, detail.category) ?: return null
         val category = normalizeCategory(rawCategory) ?: return null
         val videoUrl = detail.videoUrl?.takeIf { it.startsWith("http://") || it.startsWith("https://") } ?: return null
@@ -206,6 +206,14 @@ object MediaFireBridge {
         detail.packIcon?.takeIf { it.startsWith("http") }?.let { thumbOptions.add(it) }
         val thumb = thumbOptions.firstOrNull()
 
+        // Ambil URL file paket langsung dari endpoint /direct (jika tersedia).
+        val packageUrl = try {
+            val direct = MineIdClient.getDirectSpec(id = detail.id, variant = variant)
+            direct.files.firstOrNull()?.url?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        } catch (_: Exception) {
+            null
+        }
+
         return AddonItem(
             id = detail.id,
             title = detail.title,
@@ -214,7 +222,7 @@ object MediaFireBridge {
             thumbnailUrl = thumb,
             thumbnailOptions = thumbOptions.toList(),
             category = category,
-            packageUrl = null,
+            packageUrl = packageUrl,
             packageVariant = variant,
             packageExt = ext,
             packageFileName = packageFileName,

@@ -210,6 +210,19 @@ class AddonActivity : AppCompatActivity() {
                 })
             }
 
+            if (!item.packageUrl.isNullOrBlank()) {
+                val dlBtn = Button(this).apply {
+                    text = "Unduh addon (${MineIdClient.formatSize(item.fileSizeBytes)})"
+                    textSize = 12f
+                    setOnClickListener { downloadAddon(item) }
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { topMargin = (8 * density).toInt() }
+                }
+                card.addView(dlBtn)
+            }
+
             addonList.addView(card)
         }
     }
@@ -298,6 +311,7 @@ class AddonActivity : AppCompatActivity() {
             val rb = RadioButton(this).apply {
                 text = "Gambar ${index + 1}"
                 isChecked = (index == 0)
+                setOnClickListener { updateSelection(index) }
             }
             radioButtons.add(rb)
             val iv = ImageView(this).apply {
@@ -615,6 +629,37 @@ class AddonActivity : AppCompatActivity() {
                 thumbTmp.delete()
                 pkgTmp.delete()
                 statusText.text = "Gagal menjadwalkan: ${e.message.orEmpty()}"
+            } finally {
+                progressBar.visibility = View.GONE
+                busy = false
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun downloadAddon(item: AddonItem) {
+        if (busy) return
+        val url = item.packageUrl
+        if (url.isNullOrBlank()) {
+            Toast.makeText(this, "Tidak ada file paket langsung", Toast.LENGTH_SHORT).show()
+            return
+        }
+        busy = true
+        setBusy(true)
+        progressBar.visibility = View.VISIBLE
+        statusText.text = "Mengunduh ${item.packageFileName}..."
+        lifecycleScope.launch {
+            try {
+                val destDir = File(filesDir, "downloaded_addons").apply { mkdirs() }
+                val dest = File(destDir, item.packageFileName)
+                MediaFireBridge.downloadPackage(this@AddonActivity, item, dest) { msg ->
+                    runOnUiThread { statusText.text = msg }
+                }
+                statusText.text = "Selesai: ${dest.absolutePath}"
+                Toast.makeText(this@AddonActivity, "Download addon selesai", Toast.LENGTH_SHORT).show()
+            } catch (e: Exception) {
+                AppLog.log("ADDON", "Gagal download addon: ${e.javaClass.simpleName}: ${e.message}")
+                statusText.text = "Gagal download: ${e.message.orEmpty()}"
             } finally {
                 progressBar.visibility = View.GONE
                 busy = false
