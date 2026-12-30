@@ -22,6 +22,8 @@ class StatusActivity : AppCompatActivity() {
     private lateinit var historyList: LinearLayout
     private lateinit var processList: LinearLayout
     private lateinit var processEmpty: TextView
+    private lateinit var failedList: LinearLayout
+    private lateinit var failedEmpty: TextView
     private lateinit var queueEmpty: TextView
     private lateinit var historyEmpty: TextView
 
@@ -47,6 +49,8 @@ class StatusActivity : AppCompatActivity() {
         Sidebar.setup(this)
         processList = findViewById(R.id.processList)
         processEmpty = findViewById(R.id.processEmpty)
+        failedList = findViewById(R.id.failedList)
+        failedEmpty = findViewById(R.id.failedEmpty)
         queueList = findViewById(R.id.queueList)
         historyList = findViewById(R.id.historyList)
         queueEmpty = findViewById(R.id.queueEmpty)
@@ -79,11 +83,10 @@ class StatusActivity : AppCompatActivity() {
         val processes = ProcessStore.load(this)
         val queueIds = queue.map { it.id }.toSet()
 
-        // PROSES: sedang persiapan, sedang upload, atau gagal.
+        // PROSES: hanya yang benar-benar sedang berjalan (persiapan/upload).
         val active = processes.filter { p ->
             p.status == ProcessInfo.STATUS_PREPARING ||
                 p.status == ProcessInfo.STATUS_UPLOADING ||
-                p.status == ProcessInfo.STATUS_FAILED ||
                 (p.status == ProcessInfo.STATUS_QUEUED && p.id !in queueIds)
         }.sortedByDescending { it.updatedAt }
 
@@ -93,13 +96,24 @@ class StatusActivity : AppCompatActivity() {
             val card = itemCard(
                 title = p.title.ifBlank { "(tanpa judul)" },
                 subtitle = p.statusText(),
-                accentColor = when (p.status) {
-                    ProcessInfo.STATUS_FAILED -> getColor(R.color.danger)
-                    else -> getColor(R.color.primary)
-                },
+                accentColor = getColor(R.color.primary),
                 onClick = { showProcessDialog(p.id, p.title, p.steps, p.error) }
             )
             processList.addView(card)
+        }
+
+        // GAGAL: proses yang berhenti karena error, ditampilkan terpisah dari PROSES.
+        val failed = processes.filter { it.status == ProcessInfo.STATUS_FAILED }
+            .sortedByDescending { it.updatedAt }
+        failedList.removeAllViews()
+        failedEmpty.visibility = if (failed.isEmpty()) View.VISIBLE else View.GONE
+        for (p in failed) {
+            failedList.addView(itemCard(
+                title = p.title.ifBlank { "(tanpa judul)" },
+                subtitle = p.statusText(),
+                accentColor = getColor(R.color.danger),
+                onClick = { showProcessDialog(p.id, p.title, p.steps, p.error) }
+            ))
         }
 
         // ANTRIAN: menunggu upload YouTube.

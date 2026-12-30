@@ -52,7 +52,11 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 stepDetail = "Login YouTube diperlukan"
             )
             notifyStatus(ctx, "Login YouTube diperlukan untuk memproses antrian. Buka Pengaturan lalu login ulang.")
-            return Result.failure()
+            // Keluarkan item gagal agar item antrian berikutnya tidak ikut macet.
+            UploadQueue.remove(ctx, item.id)
+            UploadQueue.deleteFiles(ctx, item)
+            scheduleNext(ctx)
+            return Result.success()
         }
 
         // Jalankan sebagai foreground supaya upload panjang tidak dibatalkan sistem di tengah jalan.
@@ -223,7 +227,8 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 UploadQueue.remove(ctx, item.id)
                 UploadQueue.deleteFiles(ctx, item)
                 scheduleNext(ctx)
-                return Result.failure()
+                // Kembalikan sukses supaya rantai worker berikutnya tetap jalan (tidak stuck).
+                return Result.success()
             }
             val reason = if (e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException) {
                 "tidak ada koneksi internet / DNS gagal. Antrian dicoba lagi otomatis."

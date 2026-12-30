@@ -79,6 +79,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var addonListUrlInput: EditText
     private lateinit var dlcBaseUrlInput: EditText
     private lateinit var snapFormatSpinner: Spinner
+    private lateinit var dlcLangSpinner: Spinner
     private lateinit var dlcApiKeyInput: EditText
     private lateinit var addonSaveButton: Button
     private lateinit var themeToggleButton: Button
@@ -139,6 +140,7 @@ class SettingsActivity : AppCompatActivity() {
         addonListUrlInput = findViewById(R.id.addonListUrlInput)
         dlcBaseUrlInput = findViewById(R.id.dlcBaseUrlInput)
         snapFormatSpinner = findViewById(R.id.snapFormatSpinner)
+        dlcLangSpinner = findViewById(R.id.dlcLangSpinner)
         dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
         addonSaveButton = findViewById(R.id.addonSaveButton)
         themeToggleButton = findViewById(R.id.themeToggleButton)
@@ -148,6 +150,11 @@ class SettingsActivity : AppCompatActivity() {
             this,
             android.R.layout.simple_spinner_dropdown_item,
             formatLabels
+        )
+        dlcLangSpinner.adapter = ArrayAdapter(
+            this,
+            android.R.layout.simple_spinner_dropdown_item,
+            MineIdClient.LANGUAGES.map { "${it.label} (${it.code})" }
         )
 
         val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
@@ -162,6 +169,20 @@ class SettingsActivity : AppCompatActivity() {
             MineIdClient.normalizeBaseUrl(prefs.getString("addon_dlc_base_url", ""))
         )
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
+
+        val savedLang = MineIdClient.normalizeLang(prefs.getString("addon_dlc_lang", ""))
+        dlcLangSpinner.setSelection(
+            MineIdClient.LANGUAGES.indexOfFirst { it.code == savedLang }.coerceAtLeast(0)
+        )
+        // Simpan bahasa katalog langsung saat dipilih.
+        dlcLangSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = MineIdClient.LANGUAGES.getOrNull(position)?.code ?: MineIdClient.DEFAULT_LANG
+                getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                    .putString("addon_dlc_lang", selected).apply()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
 
         val savedFormat = SnapAnyApi.normalizeFormat(prefs.getString("snapany_format", "best"))
         val formatIndex = SnapAnyApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
@@ -378,12 +399,15 @@ class SettingsActivity : AppCompatActivity() {
         ) { "best" }
         val dlcBase = MineIdClient.normalizeBaseUrl(dlcBaseUrlInput.text.toString())
         dlcBaseUrlInput.setText(dlcBase)
+        val selectedLang = MineIdClient.LANGUAGES.getOrNull(dlcLangSpinner.selectedItemPosition)?.code
+            ?: MineIdClient.DEFAULT_LANG
 
         getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
             .putString("addon_list_url", addonListUrlInput.text.toString().trim())
             .putString("addon_dlc_base_url", dlcBase)
             .putString("snapany_format", selectedFormat)
             .putString("addon_dlc_api_key", dlcApiKeyInput.text.toString().trim())
+            .putString("addon_dlc_lang", selectedLang)
             .apply()
         Toast.makeText(this, "Konfigurasi MineID & downloader disimpan", Toast.LENGTH_SHORT).show()
     }

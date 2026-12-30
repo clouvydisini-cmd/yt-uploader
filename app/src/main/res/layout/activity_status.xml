@@ -58,6 +58,29 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:layout_marginTop="16dp"
+                android:text="GAGAL" />
+
+            <LinearLayout
+                android:id="@+id/failedList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/failedEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Tidak ada proses gagal."
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
+
+            <TextView
+                style="@style/Widget.YtUploader.SectionLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
                 android:text="ANTRIAN" />
 
             <LinearLayout

@@ -163,6 +163,26 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:text="Bahasa Katalog DLC" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="Dipakai untuk mencari dan menampilkan judul/deskripsi DLC. Perubahan langsung tersimpan." />
+
+                <Spinner
+                    android:id="@+id/dlcLangSpinner"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
                     android:text="API Key DLC (opsional)" />
 
                 <EditText

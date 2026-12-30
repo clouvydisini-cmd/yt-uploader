@@ -21,6 +21,48 @@ import java.util.concurrent.TimeUnit
 object MineIdClient {
 
     const val DEFAULT_BASE_URL = "https://api.mineid.my.id"
+    const val DEFAULT_LANG = "id-ID"
+
+    data class LanguageOption(val code: String, val label: String)
+
+    /** Kode bahasa yang didukung MineID DLC API. */
+    val LANGUAGES = listOf(
+        LanguageOption("id-ID", "Indonesia"),
+        LanguageOption("en-US", "English (US)"),
+        LanguageOption("en-GB", "English (UK)"),
+        LanguageOption("ja-JP", "Jepang"),
+        LanguageOption("ko-KR", "Korea"),
+        LanguageOption("zh-CN", "China (Sederhana)"),
+        LanguageOption("zh-TW", "China (Tradisional)"),
+        LanguageOption("es-ES", "Spanyol (Spanyol)"),
+        LanguageOption("es-MX", "Spanyol (Meksiko)"),
+        LanguageOption("pt-BR", "Portugis (Brasil)"),
+        LanguageOption("pt-PT", "Portugis (Portugal)"),
+        LanguageOption("fr-FR", "Prancis (Prancis)"),
+        LanguageOption("fr-CA", "Prancis (Kanada)"),
+        LanguageOption("de-DE", "Jerman"),
+        LanguageOption("it-IT", "Italia"),
+        LanguageOption("ru-RU", "Rusia"),
+        LanguageOption("uk-UA", "Ukraina"),
+        LanguageOption("tr-TR", "Turki"),
+        LanguageOption("nl-NL", "Belanda"),
+        LanguageOption("pl-PL", "Polandia"),
+        LanguageOption("sv-SE", "Swedia"),
+        LanguageOption("nb-NO", "Norwegia"),
+        LanguageOption("da-DK", "Denmark"),
+        LanguageOption("fi-FI", "Finlandia"),
+        LanguageOption("cs-CZ", "Ceko"),
+        LanguageOption("sk-SK", "Slowakia"),
+        LanguageOption("hu-HU", "Hungaria"),
+        LanguageOption("el-GR", "Yunani"),
+        LanguageOption("bg-BG", "Bulgaria")
+    )
+
+    fun normalizeLang(raw: String?): String {
+        val cleaned = raw.orEmpty().trim()
+        if (cleaned.isEmpty()) return DEFAULT_LANG
+        return LANGUAGES.firstOrNull { it.code.equals(cleaned, ignoreCase = true) }?.code ?: cleaned
+    }
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(20, TimeUnit.SECONDS)
@@ -212,7 +254,7 @@ object MineIdClient {
             params = mapOf("lang" to lang?.trim()?.takeIf { it.isNotEmpty() })
         )
         val data = json.optJSONObject("data") ?: json
-        parseDetail(data)
+        parseDetail(data, lang)
     }
 
     suspend fun getDirectSpec(
@@ -303,7 +345,7 @@ object MineIdClient {
         releaseDate = o.optString("releaseDate").ifBlank { null }
     )
 
-    fun parseDetail(o: JSONObject): DlcDetail {
+    fun parseDetail(o: JSONObject, lang: String? = null): DlcDetail {
         val titleMap = readStringMap(o.optJSONObject("titleMap"))
         val descMap = readStringMap(o.optJSONObject("descriptionMap"))
         val variantsArr = o.optJSONArray("downloadVariants") ?: JSONArray()
@@ -342,11 +384,10 @@ object MineIdClient {
                 }
             }
         }
-        val title = titleMap["id-ID"] ?: titleMap["id"]
+        val title = pickLocalized(titleMap, lang)
             ?: o.optString("titleId").ifBlank { null }
             ?: o.optString("title").ifBlank { o.optString("id") }
-        val desc = descMap["id-ID"] ?: descMap["id"]
-            ?: descMap["en-US"] ?: descMap["en"]
+        val desc = pickLocalized(descMap, lang)
             ?: o.optString("description")
 
         return DlcDetail(
@@ -375,6 +416,17 @@ object MineIdClient {
             downloadVariants = variants,
             rawJson = o
         )
+    }
+
+    /** Pilih teks sesuai bahasa yang diminta, lalu jatuh ke Indonesia/Inggris. */
+    private fun pickLocalized(map: Map<String, String>, lang: String?): String? {
+        if (map.isEmpty()) return null
+        val want = normalizeLang(lang)
+        val prefix = want.substringBefore('-')
+        return map[want]
+            ?: map.entries.firstOrNull { it.key.equals(want, ignoreCase = true) }?.value
+            ?: map.entries.firstOrNull { it.key.substringBefore('-').equals(prefix, ignoreCase = true) }?.value
+            ?: map["id-ID"] ?: map["en-US"] ?: map["NEUTRAL"] ?: map["neutral"]
     }
 
     private fun readStringMap(obj: JSONObject?): Map<String, String> {

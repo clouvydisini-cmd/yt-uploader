@@ -21,7 +21,8 @@ data class BridgeConfig(
     val listUrl: String,
     val dlcBaseUrl: String,
     val streamFormat: String,
-    val dlcApiKey: String
+    val dlcApiKey: String,
+    val dlcLang: String = MineIdClient.DEFAULT_LANG
 )
 
 data class AddonItem(
@@ -108,7 +109,8 @@ object MediaFireBridge {
             listUrl = p.getString("addon_list_url", "").orEmpty().trim(),
             dlcBaseUrl = MineIdClient.normalizeBaseUrl(rawDlcBase),
             streamFormat = SnapAnyApi.normalizeFormat(rawFormat),
-            dlcApiKey = p.getString("addon_dlc_api_key", "").orEmpty().trim()
+            dlcApiKey = p.getString("addon_dlc_api_key", "").orEmpty().trim(),
+            dlcLang = MineIdClient.normalizeLang(p.getString("addon_dlc_lang", ""))
         )
     }
 
@@ -143,7 +145,8 @@ object MediaFireBridge {
             showSkins = false,
             sort = "newest",
             page = page,
-            limit = limit
+            limit = limit,
+            lang = cfg.dlcLang
         )
         val hasMore = allSummaries.size >= limit
         // Katalog "Semua" juga berisi SkinPack; hanya proses kategori yang didukung.
@@ -163,7 +166,8 @@ object MediaFireBridge {
                             val detail = MineIdClient.getDlcDetail(
                                 id = summary.id,
                                 baseUrl = cfg.dlcBaseUrl,
-                                apiKey = cfg.dlcApiKey
+                                apiKey = cfg.dlcApiKey,
+                                lang = cfg.dlcLang
                             )
                             addonFromMineIdDetail(detail)
                         }.getOrNull()
