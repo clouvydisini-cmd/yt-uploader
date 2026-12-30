@@ -200,6 +200,16 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             AppLog.log("UPLOAD", "Sukses ${item.title} -> videoId=$videoId")
             notifyStatus(ctx, "Upload selesai: ${item.title}")
 
+            // Kirim notifikasi ke bot WhatsApp (jika diaktifkan).
+            runCatching {
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    val ytLink = "https://youtu.be/$videoId"
+                    val tmpl = WaBotClient.template(ctx)
+                    val msg = if (tmpl.contains("{link}")) tmpl.replace("{link}", ytLink) else "$tmpl\n$ytLink"
+                    WaBotClient.send(ctx, msg)
+                }
+            }
+
             scheduleNext(ctx)
             return Result.success()
         } catch (e: CancellationException) {

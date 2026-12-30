@@ -360,6 +360,97 @@
                     android:text="Simpan Refresh Token" />
             </LinearLayout>
 
+            <!-- Bot WhatsApp -->
+            <LinearLayout
+                style="@style/Widget.YtUploader.Card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="12dp"
+                android:orientation="vertical">
+
+                <TextView
+                    style="@style/Widget.YtUploader.SectionLabel"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="BOT WHATSAPP (BAILEYS)" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="Bot berjalan di Termux/PC (lihat folder bot/). Aplikasi memanggil HTTP bot setelah upload selesai." />
+
+                <androidx.appcompat.widget.SwitchCompat
+                    android:id="@+id/waBotEnabled"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Aktifkan notifikasi WhatsApp" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="URL Bot" />
+
+                <EditText
+                    android:id="@+id/waBotUrlInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="http://127.0.0.1:3001"
+                    android:inputType="textUri"
+                    android:singleLine="true" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Template teks ({link} diganti link YouTube)" />
+
+                <EditText
+                    android:id="@+id/waBotTemplateInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Link Download : {link}"
+                    android:inputType="textMultiLine"
+                    android:minLines="2" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Delay antar target (detik)" />
+
+                <EditText
+                    android:id="@+id/waBotDelayInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="5"
+                    android:inputType="number"
+                    android:singleLine="true" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Target grup/saluran diatur lewat endpoint bot: POST /targets { \"id\": \"...@g.us\" }" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/waBotSaveButton"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="Simpan Pengaturan Bot" />
+            </LinearLayout>
+
             <!-- Versi & Update -->
             <LinearLayout
                 style="@style/Widget.YtUploader.Card"

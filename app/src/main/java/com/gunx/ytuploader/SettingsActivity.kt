@@ -83,6 +83,11 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var dlcApiKeyInput: EditText
     private lateinit var addonSaveButton: Button
     private lateinit var themeToggleButton: Button
+    private lateinit var waBotEnabled: androidx.appcompat.widget.SwitchCompat
+    private lateinit var waBotUrlInput: EditText
+    private lateinit var waBotTemplateInput: EditText
+    private lateinit var waBotDelayInput: EditText
+    private lateinit var waBotSaveButton: Button
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
 
@@ -144,6 +149,11 @@ class SettingsActivity : AppCompatActivity() {
         dlcApiKeyInput = findViewById(R.id.dlcApiKeyInput)
         addonSaveButton = findViewById(R.id.addonSaveButton)
         themeToggleButton = findViewById(R.id.themeToggleButton)
+        waBotEnabled = findViewById(R.id.waBotEnabled)
+        waBotUrlInput = findViewById(R.id.waBotUrlInput)
+        waBotTemplateInput = findViewById(R.id.waBotTemplateInput)
+        waBotDelayInput = findViewById(R.id.waBotDelayInput)
+        waBotSaveButton = findViewById(R.id.waBotSaveButton)
 
         val formatLabels = SnapAnyApi.SUPPORTED_FORMATS.map { SnapAnyApi.formatLabel(it) }
         snapFormatSpinner.adapter = ArrayAdapter(
@@ -169,6 +179,11 @@ class SettingsActivity : AppCompatActivity() {
             MineIdClient.normalizeBaseUrl(prefs.getString("addon_dlc_base_url", ""))
         )
         dlcApiKeyInput.setText(prefs.getString("addon_dlc_api_key", "").orEmpty())
+
+        waBotEnabled.isChecked = prefs.getBoolean("wa_bot_enabled", false)
+        waBotUrlInput.setText(prefs.getString("wa_bot_url", "http://127.0.0.1:3001").orEmpty())
+        waBotTemplateInput.setText(prefs.getString("wa_bot_template", "Link Download : {link}").orEmpty())
+        waBotDelayInput.setText(prefs.getString("wa_bot_delay", "5").orEmpty())
 
         val savedLang = MineIdClient.normalizeLang(prefs.getString("addon_dlc_lang", ""))
         dlcLangSpinner.setSelection(
@@ -225,6 +240,7 @@ class SettingsActivity : AppCompatActivity() {
         getRefreshTokenButton.setOnClickListener { startRefreshTokenFlow() }
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
+        waBotSaveButton.setOnClickListener { saveWaBotConfig() }
         themeToggleButton.setOnClickListener {
             val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
             val now = prefs.getBoolean("dark_mode", false)
@@ -410,6 +426,17 @@ class SettingsActivity : AppCompatActivity() {
             .putString("addon_dlc_lang", selectedLang)
             .apply()
         Toast.makeText(this, "Konfigurasi MineID & downloader disimpan", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun saveWaBotConfig() {
+        val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean("wa_bot_enabled", waBotEnabled.isChecked)
+            .putString("wa_bot_url", waBotUrlInput.text.toString().trim().ifEmpty { "http://127.0.0.1:3001" })
+            .putString("wa_bot_template", waBotTemplateInput.text.toString())
+            .putString("wa_bot_delay", waBotDelayInput.text.toString().trim().ifEmpty { "5" })
+            .apply()
+        Toast.makeText(this, "Pengaturan bot WhatsApp disimpan", Toast.LENGTH_SHORT).show()
     }
 
     private fun saveSafelinkToken() {
