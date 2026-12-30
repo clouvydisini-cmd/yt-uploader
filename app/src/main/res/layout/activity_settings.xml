@@ -441,7 +441,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Target grup/saluran diatur lewat endpoint bot: POST /targets { \"id\": \"...@g.us\" }" />
+                    android:text='Target grup/saluran diatur lewat endpoint bot: POST /targets { &quot;id&quot;: &quot;...@g.us&quot; }' />
 
                 <com.google.android.material.button.MaterialButton
                     android:id="@+id/waBotSaveButton"
