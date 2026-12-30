@@ -2,6 +2,8 @@ package com.gunx.ytuploader
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Base64
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -25,8 +27,12 @@ object WaBotClient {
         return (sec.coerceIn(1, 60)) * 1000L
     }
 
-    /** Kirim teks ke bot. Mengembalikan true jika HTTP 2xx. */
-    fun send(ctx: Context, text: String): Boolean {
+    fun setBotUrl(ctx: Context, url: String) {
+        prefs(ctx).edit().putString("wa_bot_url", url.trim()).apply()
+    }
+
+    /** Kirim teks (dan opsional gambar base64) ke bot. */
+    fun send(ctx: Context, text: String, imageBytes: ByteArray? = null, mime: String? = null): Boolean {
         if (!isEnabled(ctx)) return false
         val base = botUrl(ctx).trimEnd('/')
         if (base.isBlank()) return false
@@ -35,12 +41,16 @@ object WaBotClient {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 10000
-                readTimeout = 30000
+                readTimeout = 60000
                 doOutput = true
             }
             val body = JSONObject().apply {
                 put("text", text)
                 put("delayMs", delayMs(ctx))
+                if (imageBytes != null) {
+                    put("image", Base64.encodeToString(imageBytes, Base64.NO_WRAP))
+                    put("mime", mime ?: "image/jpeg")
+                }
             }.toString()
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
@@ -49,6 +59,111 @@ object WaBotClient {
         } catch (e: Exception) {
             AppLog.log("WABOT", "Gagal kirim: ${e.javaClass.simpleName}: ${e.message}")
             false
+        }
+    }
+
+    /** GET /status -> JSONObject atau null. */
+    fun status(ctx: Context): JSONObject? {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return null
+        return try {
+            val conn = (URL("$base/status").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+            }
+            val text = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            JSONObject(text)
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal status: ${e.message}")
+            null
+        }
+    }
+
+    /** POST /pair -> JSONObject atau null. */
+    fun pair(ctx: Context, phone: String): JSONObject? {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return null
+        return try {
+            val conn = (URL("$base/pair").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+            }
+            val body = JSONObject().apply { put("phone", phone) }.toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val text = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            JSONObject(text)
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal pair: ${e.message}")
+            null
+        }
+    }
+
+    fun targets(ctx: Context): List<String> {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return emptyList()
+        return try {
+            val conn = (URL("$base/targets").openConnection() as HttpURLConnection).apply {
+                connectTimeout = 8000
+                readTimeout = 8000
+            }
+            val text = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val arr = org.json.JSONArray(text)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal ambil target: ${e.message}")
+            emptyList()
+        }
+    }
+
+    fun addTarget(ctx: Context, id: String): List<String> {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return emptyList()
+        return try {
+            val conn = (URL("$base/targets").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+            }
+            val body = JSONObject().apply { put("id", id) }.toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val text = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val arr = org.json.JSONArray(text)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal tambah target: ${e.message}")
+            emptyList()
+        }
+    }
+
+    fun removeTarget(ctx: Context, id: String): List<String> {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return emptyList()
+        return try {
+            val conn = (URL("$base/targets").openConnection() as HttpURLConnection).apply {
+                requestMethod = "DELETE"
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 8000
+                doOutput = true
+            }
+            val body = JSONObject().apply { put("id", id) }.toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val text = conn.inputStream.bufferedReader().readText()
+            conn.disconnect()
+            val arr = org.json.JSONArray(text)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal hapus target: ${e.message}")
+            emptyList()
         }
     }
 }

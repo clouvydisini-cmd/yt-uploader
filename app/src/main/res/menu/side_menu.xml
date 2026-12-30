@@ -2,5 +2,6 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item android:id="@+id/action_settings" android:icon="@drawable/ic_settings" android:title="Pengaturan" />
     <item android:id="@+id/action_log" android:icon="@drawable/ic_log" android:title="Log" />
+    <item android:id="@+id/action_wa_bot" android:icon="@drawable/ic_log" android:title="Bot WhatsApp" />
     <item android:id="@+id/action_logout" android:icon="@drawable/ic_logout" android:title="Logout Akun YT" />
 </menu>

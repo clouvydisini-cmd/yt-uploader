@@ -54,7 +54,7 @@ async function startSock() {
 startSock().catch(e => console.error(e));
 
 const app = express();
-app.use(express.json());
+app.use(express.json({ limit: '20mb' }));
 
 app.get('/status', (req, res) => res.json({ connected, pairingCode, phone: PHONE || null, targets: loadTargets() }));
 
@@ -86,7 +86,9 @@ app.delete('/targets', (req, res) => {
 
 app.post('/send', async (req, res) => {
   const text = (req.body.text || '').trim();
-  if (!text) return res.status(400).json({ error: 'text required' });
+  const image = (req.body.image || '').trim(); // base64
+  const mime = (req.body.mime || 'image/jpeg').trim();
+  if (!text && !image) return res.status(400).json({ error: 'text or image required' });
   if (!connected || !sock) return res.status(503).json({ error: 'not connected' });
   const targets = loadTargets();
   const delayMs = Number(req.body.delayMs) || 5000;
@@ -94,7 +96,12 @@ app.post('/send', async (req, res) => {
   for (let i = 0; i < targets.length; i++) {
     const id = targets[i];
     try {
-      await sock.sendMessage(id, { text });
+      if (image) {
+        const buffer = Buffer.from(image, 'base64');
+        await sock.sendMessage(id, { image: buffer, caption: text || undefined, mimetype: mime });
+      } else {
+        await sock.sendMessage(id, { text });
+      }
       results.push({ id, ok: true });
     } catch (e) {
       results.push({ id, ok: false, error: e && e.message });

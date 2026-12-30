@@ -195,21 +195,30 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 error = ""
             )
             UploadHistory.add(ctx, item.title, videoId, shortlink, finalSteps)
-            UploadQueue.remove(ctx, item.id)
-            UploadQueue.deleteFiles(ctx, item)
             AppLog.log("UPLOAD", "Sukses ${item.title} -> videoId=$videoId")
             notifyStatus(ctx, "Upload selesai: ${item.title}")
 
-            // Kirim notifikasi ke bot WhatsApp (jika diaktifkan).
+            // Kirim notifikasi ke bot WhatsApp (jika diaktifkan), termasuk thumbnail.
             runCatching {
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val ytLink = "https://youtu.be/$videoId"
                     val tmpl = WaBotClient.template(ctx)
                     val msg = if (tmpl.contains("{link}")) tmpl.replace("{link}", ytLink) else "$tmpl\n$ytLink"
-                    WaBotClient.send(ctx, msg)
+                    val thumbFile = item.thumbPath?.let { java.io.File(it) }?.takeIf { it.exists() }
+                    val imageBytes = thumbFile?.readBytes()
+                    val mime = thumbFile?.name?.let { n ->
+                        when {
+                            n.endsWith(".png", true) -> "image/png"
+                            n.endsWith(".webp", true) -> "image/webp"
+                            else -> "image/jpeg"
+                        }
+                    }
+                    WaBotClient.send(ctx, msg, imageBytes, mime)
                 }
             }
 
+            UploadQueue.remove(ctx, item.id)
+            UploadQueue.deleteFiles(ctx, item)
             scheduleNext(ctx)
             return Result.success()
         } catch (e: CancellationException) {
