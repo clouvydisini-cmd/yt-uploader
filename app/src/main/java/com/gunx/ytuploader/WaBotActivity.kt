@@ -23,6 +23,7 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var pairButton: Button
     private lateinit var copyPairingCodeButton: Button
     private lateinit var statusButton: Button
+    private lateinit var resetSessionButton: Button
     private lateinit var startTermuxButton: Button
     private lateinit var statusText: TextView
     private lateinit var pairingCodeText: TextView
@@ -50,6 +51,7 @@ class WaBotActivity : AppCompatActivity() {
         pairButton = findViewById(R.id.waBotPairButton)
         copyPairingCodeButton = findViewById(R.id.waBotCopyPairingCodeButton)
         statusButton = findViewById(R.id.waBotStatusButton)
+        resetSessionButton = findViewById(R.id.waBotResetSessionButton)
         startTermuxButton = findViewById(R.id.waBotStartTermuxButton)
         statusText = findViewById(R.id.waBotStatusText)
         pairingCodeText = findViewById(R.id.waBotPairingCodeText)
@@ -80,8 +82,11 @@ class WaBotActivity : AppCompatActivity() {
                 if (res == null) { log("Gagal minta kode pairing"); toast("Gagal"); return@launch }
                 if (res.has("error")) {
                     val err = res.optString("error")
-                    log("Gagal minta kode: $err")
-                    toast(err)
+                    val msg = if (err.contains("rate-overlimit", ignoreCase = true))
+                        "Terlalu banyak permintaan. Tunggu beberapa menit, lalu coba lagi."
+                    else err
+                    log("Gagal minta kode: $msg")
+                    toast(msg)
                     return@launch
                 }
                 val code = res.optString("code", "-")
@@ -155,6 +160,23 @@ class WaBotActivity : AppCompatActivity() {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("pairing", lastPairingCode))
             toast("Kode pairing disalin")
+        }
+
+        resetSessionButton.setOnClickListener {
+            WaBotClient.setBotUrl(this, urlInput.text.toString())
+            lifecycleScope.launch {
+                log("Menghapus session...")
+                val ok = withContext(Dispatchers.IO) { WaBotClient.resetSession(this@WaBotActivity) }
+                if (ok) {
+                    lastPairingCode = "-"
+                    pairingCodeText.text = "Kode pairing: -"
+                    log("Session dihapus. Coba minta kode lagi.")
+                    toast("Session dihapus")
+                } else {
+                    log("Gagal hapus session")
+                    toast("Gagal")
+                }
+            }
         }
 
         statusButton.setOnClickListener {

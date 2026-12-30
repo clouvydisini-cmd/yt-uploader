@@ -80,6 +80,28 @@ object WaBotClient {
         }
     }
 
+    /** POST /reset -> JSONObject atau null. */
+    fun resetSession(ctx: Context): Boolean {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return false
+        return try {
+            val conn = (URL("$base/reset").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 15000
+                doOutput = true
+            }
+            conn.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            conn.disconnect()
+            code in 200..299
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal reset: ${e.message}")
+            false
+        }
+    }
+
     /** POST /pair -> JSONObject atau null. */
     fun pair(ctx: Context, phone: String): JSONObject? {
         val base = botUrl(ctx).trimEnd('/')

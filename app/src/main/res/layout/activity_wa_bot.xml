@@ -91,6 +91,14 @@
                     android:text="Cek Status Bot" />
 
                 <com.google.android.material.button.MaterialButton
+                    android:id="@+id/waBotResetSessionButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Hapus Session &amp; Hubungkan Ulang" />
+
+                <com.google.android.material.button.MaterialButton
                     android:id="@+id/waBotStartTermuxButton"
                     style="@style/Widget.YtUploader.Button.Tonal"
                     android:layout_width="match_parent"

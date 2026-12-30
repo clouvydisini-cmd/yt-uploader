@@ -10,34 +10,35 @@ const TARGETS_FILE = './targets.json';
 
 let sock = null;
 let connected = false;
+let ready = false;
 let pairingCode = null;
 let starting = false;
-let connectionWaiters = [];
+let readyWaiters = [];
 
 function loadTargets() {
   try { return JSON.parse(fs.readFileSync(TARGETS_FILE, 'utf8')); } catch (e) { return []; }
 }
 function saveTargets(t) { fs.writeFileSync(TARGETS_FILE, JSON.stringify(t, null, 2)); }
 
-function notifyConnection() {
-  const waiters = connectionWaiters.slice();
-  connectionWaiters = [];
+function notifyReady() {
+  const waiters = readyWaiters.slice();
+  readyWaiters = [];
   waiters.forEach(fn => { try { fn(); } catch (e) {} });
 }
 
-function waitForConnection(timeoutMs) {
-  if (connected && sock) return Promise.resolve(true);
+function waitForReady(timeoutMs) {
+  if (ready && sock) return Promise.resolve(true);
   return new Promise(resolve => {
     const timer = setTimeout(() => {
-      connectionWaiters = connectionWaiters.filter(f => f !== onOpen);
-      resolve(connected && !!sock);
+      readyWaiters = readyWaiters.filter(f => f !== onReady);
+      resolve(ready && !!sock);
     }, timeoutMs);
-    function onOpen() {
+    function onReady() {
       clearTimeout(timer);
-      connectionWaiters = connectionWaiters.filter(f => f !== onOpen);
+      readyWaiters = readyWaiters.filter(f => f !== onReady);
       resolve(true);
     }
-    connectionWaiters.push(onOpen);
+    readyWaiters.push(onReady);
   });
 }
 
@@ -58,13 +59,20 @@ async function startSock() {
     sock.ev.on('creds.update', saveCreds);
     sock.ev.on('connection.update', async (update) => {
       const { connection, lastDisconnect } = update;
+      if (connection === 'connecting') {
+        ready = true;
+        console.log('Socket siap');
+        notifyReady();
+      }
       if (connection === 'open') {
         connected = true;
+        ready = true;
         console.log('WhatsApp terhubung');
-        notifyConnection();
+        notifyReady();
       }
       if (connection === 'close') {
         connected = false;
+        ready = false;
         const statusCode = lastDisconnect && lastDisconnect.error && lastDisconnect.error.output
           ? lastDisconnect.error.output.statusCode : 0;
         const reason = lastDisconnect && lastDisconnect.error ? lastDisconnect.error.message : '';
@@ -74,8 +82,10 @@ async function startSock() {
       }
     });
     if (!state.creds.registered && PHONE) {
-      waitForConnection(15000).then(async () => {
-        if (!connected || !sock) return;
+      setTimeout(async () => {
+        if (!sock) return;
+        await waitForReady(10000);
+        if (!sock) return;
         try {
           const code = await sock.requestPairingCode(PHONE.replace(/\D/g, ''));
           pairingCode = code;
@@ -83,7 +93,7 @@ async function startSock() {
         } catch (e) {
           console.error('Gagal minta kode pairing:', e && (e.stack || e.message));
         }
-      }).catch(e => console.error(e));
+      }, 3000);
     }
   } catch (e) {
     console.error('Gagal start socket:', e && (e.stack || e.message));
@@ -101,14 +111,26 @@ app.use(express.json({ limit: '20mb' }));
 
 app.get('/status', (req, res) => res.json({ connected, pairingCode, phone: PHONE || null, targets: loadTargets() }));
 
+app.post('/reset', async (req, res) => {
+  try {
+    if (fs.existsSync(AUTH_DIR)) fs.rmSync(AUTH_DIR, { recursive: true, force: true });
+  } catch (e) { console.error('Gagal hapus session:', e && e.message); }
+  sock = null;
+  connected = false;
+  ready = false;
+  pairingCode = null;
+  try { await startSock(); } catch (e) { console.error(e); }
+  res.json({ ok: true });
+});
+
 app.post('/pair', async (req, res) => {
   const phone = (req.body.phone || '').replace(/\D/g, '');
   if (!phone) return res.status(400).json({ error: 'phone required' });
   if (!sock) {
     try { await startSock(); } catch (e) {}
   }
-  const ok = await waitForConnection(15000);
-  if (!ok) return res.status(503).json({ error: 'bot belum terhubung ke WhatsApp' });
+  const ok = await waitForReady(10000);
+  if (!ok) return res.status(503).json({ error: 'socket belum siap' });
   try {
     const code = await sock.requestPairingCode(phone);
     pairingCode = code;
