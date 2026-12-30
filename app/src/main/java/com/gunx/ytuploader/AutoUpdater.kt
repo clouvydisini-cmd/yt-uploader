@@ -250,7 +250,10 @@ object AutoUpdater {
             }
         } catch (_: Exception) {
             null
-        } ?: return "File APK rusak atau tidak lengkap. Coba unduh ulang."
+        }
+        // Jika parser Android gagal membaca APK (false positive pada beberapa perangkat),
+        // jangan blokir; biarkan installer yang memvalidasi.
+        if (archive == null) return null
         if (archive.packageName != activity.packageName) {
             return "File APK bukan untuk aplikasi ini."
         }
