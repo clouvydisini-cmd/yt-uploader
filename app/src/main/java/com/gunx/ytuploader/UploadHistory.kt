@@ -11,7 +11,8 @@ data class UploadedVideo(
     val videoId: String,
     val shortlink: String? = null,
     val uploadedAt: Long = System.currentTimeMillis(),
-    val safelinkClicks: Long = -1L
+    val safelinkClicks: Long = -1L,
+    val steps: List<ProcessStep> = emptyList()
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id)
@@ -20,17 +21,28 @@ data class UploadedVideo(
         put("shortlink", shortlink ?: "")
         put("uploadedAt", uploadedAt)
         put("safelinkClicks", safelinkClicks)
+        val arr = JSONArray()
+        for (s in steps) arr.put(s.toJson())
+        put("steps", arr)
     }
 
     companion object {
-        fun fromJson(o: JSONObject): UploadedVideo = UploadedVideo(
-            id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
-            title = o.optString("title"),
-            videoId = o.optString("videoId"),
-            shortlink = o.optString("shortlink").ifBlank { null },
-            uploadedAt = o.optLong("uploadedAt", System.currentTimeMillis()),
-            safelinkClicks = o.optLong("safelinkClicks", -1L)
-        )
+        fun fromJson(o: JSONObject): UploadedVideo {
+            val steps = mutableListOf<ProcessStep>()
+            val arr = o.optJSONArray("steps") ?: JSONArray()
+            for (i in 0 until arr.length()) {
+                arr.optJSONObject(i)?.let { steps.add(ProcessStep.fromJson(it)) }
+            }
+            return UploadedVideo(
+                id = o.optString("id").ifBlank { UUID.randomUUID().toString() },
+                title = o.optString("title"),
+                videoId = o.optString("videoId"),
+                shortlink = o.optString("shortlink").ifBlank { null },
+                uploadedAt = o.optLong("uploadedAt", System.currentTimeMillis()),
+                safelinkClicks = o.optLong("safelinkClicks", -1L),
+                steps = steps
+            )
+        }
     }
 }
 
@@ -54,10 +66,24 @@ object UploadHistory {
         AccountPrefs.get(ctx).edit().putString(KEY, arr.toString()).apply()
     }
 
-    fun add(ctx: Context, title: String, videoId: String, shortlink: String?) {
+    fun add(
+        ctx: Context,
+        title: String,
+        videoId: String,
+        shortlink: String?,
+        steps: List<ProcessStep> = emptyList()
+    ) {
         if (videoId.isBlank()) return
         val list = load(ctx)
-        list.add(0, UploadedVideo(title = title.ifBlank { "Video" }, videoId = videoId, shortlink = shortlink))
+        list.add(
+            0,
+            UploadedVideo(
+                title = title.ifBlank { "Video" },
+                videoId = videoId,
+                shortlink = shortlink,
+                steps = steps
+            )
+        )
         // Keep last 100 entries.
         while (list.size > 100) list.removeAt(list.lastIndex)
         save(ctx, list)

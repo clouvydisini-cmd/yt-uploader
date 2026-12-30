@@ -96,14 +96,14 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
-                    android:text="Tidak perlu API key. Pilih kualitas default video YouTube yang dipakai saat upload addon." />
+                    android:text="Tidak perlu API key. Pilih resolusi video YouTube yang dipakai saat upload addon. Perubahan langsung tersimpan." />
 
                 <TextView
                     style="@style/Widget.YtUploader.FieldLabel"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
-                    android:text="Format Default" />
+                    android:text="Resolusi Video" />
 
                 <Spinner
                     android:id="@+id/snapFormatSpinner"

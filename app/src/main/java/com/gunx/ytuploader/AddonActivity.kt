@@ -4,7 +4,11 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.text.Editable
 import android.text.InputType
+import android.text.TextWatcher
 import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
@@ -39,9 +43,13 @@ class AddonActivity : AppCompatActivity() {
     private lateinit var loadMoreButton: Button
 
     private var busy = false
+    private var loading = false
+    private var loadSeq = 0
     private val loadedItems = mutableListOf<AddonItem>()
     private var nextPage = 1
     private var hasMore = false
+    private val searchHandler = Handler(Looper.getMainLooper())
+    private val searchRunnable = Runnable { loadAddons() }
 
     private val categoryOptions = listOf(
         "all" to "Semua",
@@ -81,8 +89,21 @@ class AddonActivity : AppCompatActivity() {
         searchInput.setOnEditorActionListener { _, actionId, event ->
             val isSearch = actionId == android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH ||
                 (event != null && event.keyCode == android.view.KeyEvent.KEYCODE_ENTER && event.action == android.view.KeyEvent.ACTION_DOWN)
-            if (isSearch) { loadAddons(); true } else false
+            if (isSearch) {
+                searchHandler.removeCallbacks(searchRunnable)
+                loadAddons()
+                true
+            } else false
         }
+        // Cari otomatis ke seluruh katalog saat teks berubah (dengan jeda singkat).
+        searchInput.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {}
+            override fun afterTextChanged(s: Editable?) {
+                searchHandler.removeCallbacks(searchRunnable)
+                searchHandler.postDelayed(searchRunnable, 500)
+            }
+        })
         categorySpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
             override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
                 if (!busy) loadAddons()
@@ -95,13 +116,18 @@ class AddonActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         findViewById<BottomNavigationView>(R.id.bottomNav).selectedItemId = R.id.nav_addon
-        if (!busy && addonList.childCount == 0) {
+        if (!loading && addonList.childCount == 0) {
             loadAddons()
         }
     }
 
+    override fun onDestroy() {
+        searchHandler.removeCallbacks(searchRunnable)
+        super.onDestroy()
+    }
+
     private fun loadAddons(append: Boolean = false) {
-        if (busy) return
+        if (append && loading) return
         val query = searchInput.text.toString().trim().takeIf { it.isNotEmpty() }
         val typeFilter = categoryOptions.getOrNull(categorySpinner.selectedItemPosition)?.first ?: "all"
         val page = if (append) nextPage else 1
@@ -114,10 +140,12 @@ class AddonActivity : AppCompatActivity() {
         }
         // Katalog "Semua" mencampur SkinPack (dibuang), jadi minta lebih banyak per halaman.
         val pageLimit = if (typeFilter == "all") 60 else 30
-        statusText.text = if (append) "Memuat halaman $page..." else "Memuat katalog..."
+        statusText.text = if (append) "Memuat halaman $page..." else if (query != null) "Mencari \"$query\" di seluruh katalog..." else "Memuat katalog..."
         refreshButton.isEnabled = false
         loadMoreButton.isEnabled = false
         progressBar.visibility = View.VISIBLE
+        loading = true
+        val seq = ++loadSeq
         lifecycleScope.launch {
             try {
                 val result = MediaFireBridge.fetchAddons(
@@ -127,8 +155,9 @@ class AddonActivity : AppCompatActivity() {
                     page = page,
                     limit = pageLimit
                 ) { msg ->
-                    runOnUiThread { statusText.text = msg }
+                    runOnUiThread { if (seq == loadSeq) statusText.text = msg }
                 }
+                if (seq != loadSeq) return@launch
                 val fresh = result.items.filter { item -> loadedItems.none { it.id == item.id } }
                 loadedItems.addAll(fresh)
                 nextPage = page + 1
@@ -137,21 +166,28 @@ class AddonActivity : AppCompatActivity() {
                 statusText.text = if (loadedItems.isEmpty()) {
                     if (hasMore) {
                         "Belum ada item dengan source video di halaman ini. Tekan Muat Lebih Banyak."
+                    } else if (query != null) {
+                        "Tidak ada addon dengan source video yang cocok dengan \"$query\"."
                     } else {
                         "Tidak ada item tersedia dengan source video pada filter ini."
                     }
                 } else {
-                    "${loadedItems.size} item dengan source video ditampilkan. Klik item untuk upload."
+                    if (query != null) "${loadedItems.size} hasil pencarian \"$query\" ditampilkan. Klik item untuk upload."
+                    else "${loadedItems.size} item dengan source video ditampilkan. Klik item untuk upload."
                 }
             } catch (e: Exception) {
+                if (seq != loadSeq) return@launch
                 if (!append) addonList.removeAllViews()
                 AppLog.log("ADDON", "Gagal memuat katalog: ${e.javaClass.simpleName}: ${e.message}")
                 statusText.text = "Gagal memuat katalog: ${e.message.orEmpty()}"
             } finally {
-                progressBar.visibility = View.GONE
-                refreshButton.isEnabled = !busy
-                loadMoreButton.isEnabled = !busy && hasMore
-                loadMoreButton.visibility = if (hasMore) View.VISIBLE else View.GONE
+                if (seq == loadSeq) {
+                    loading = false
+                    progressBar.visibility = View.GONE
+                    refreshButton.isEnabled = !busy
+                    loadMoreButton.isEnabled = !busy && hasMore
+                    loadMoreButton.visibility = if (hasMore) View.VISIBLE else View.GONE
+                }
             }
         }
     }
@@ -463,212 +499,62 @@ class AddonActivity : AppCompatActivity() {
 
     private fun runDirectSnapAnyDownload(url: String, format: String, customTitle: String) {
         if (busy) return
-        busy = true
-        setBusy(true)
-        progressBar.visibility = View.VISIBLE
-        statusText.text = "Memulai SnapAny..."
-
-        lifecycleScope.launch {
-            val uid = UUID.randomUUID().toString()
-            val ext = SnapAnyApi.extensionForFormat(format)
-            val isAudio = SnapAnyApi.isAudioFormat(format)
-            val targetDir = StoragePaths.video(this@AddonActivity).apply { mkdirs() }
-            val outFile = File(targetDir, "$uid.$ext")
-            try {
-                val result = SnapAnyApi.downloadVideo(
-                    videoUrl = url,
-                    dest = outFile,
-                    format = format,
-                    onProgress = { msg ->
-                        runOnUiThread { statusText.text = msg }
-                    }
-                )
-                val finalTitle = customTitle.ifBlank { result.title.ifBlank { "Video YouTube" } }
-                if (!isAudio) {
-                    val queueItem = QueueItem(
-                        videoPath = result.file.absolutePath,
-                        title = finalTitle,
-                        desc = "",
-                        addonLink = "",
-                        addonShortlink = null,
-                        descTemplate = "",
-                        thumbPath = null,
-                        watermarkId = null
-                    )
-                    UploadQueue.add(this@AddonActivity, queueItem)
-                    val req = androidx.work.OneTimeWorkRequestBuilder<UploadWorker>().build()
-                androidx.work.WorkManager.getInstance(this@AddonActivity).enqueue(req)
-                    statusText.text =
-                        "Selesai & masuk antrian upload: $finalTitle\n" +
-                            "Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}"
-                } else {
-                    statusText.text =
-                        "Audio tersimpan: ${result.file.absolutePath}\n" +
-                            "Judul: $finalTitle | Format: ${result.actualFormat ?: format} | Ukuran: ${MineIdClient.formatSize(result.file.length())}"
-                }
-                Toast.makeText(this@AddonActivity, "Download SnapAny selesai", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                outFile.delete()
-                AppLog.log("SNAPANY", "Gagal download: ${e.javaClass.simpleName}: ${e.message}")
-                statusText.text = "Gagal SnapAny: ${e.message.orEmpty()}"
-            } finally {
-                progressBar.visibility = View.GONE
-                busy = false
-                setBusy(false)
-            }
-        }
+        val id = UUID.randomUUID().toString()
+        ProcessStore.upsert(
+            this,
+            ProcessInfo(
+                id = id,
+                title = customTitle.ifBlank { "Video YouTube" },
+                status = ProcessInfo.STATUS_PREPARING,
+                steps = ProcessStep.initialSteps(hasPackage = false, isDirectDownload = true)
+            )
+        )
+        val job = PrepareJob(
+            id = id,
+            kind = PrepareJob.KIND_DIRECT,
+            title = customTitle,
+            description = "",
+            videoUrl = url,
+            format = format,
+            useResultTitle = true
+        )
+        PrepareWorker.enqueue(this, job)
+        statusText.text = "Masuk proses: unduh video & upload YouTube..."
+        Toast.makeText(this, "Masuk proses di menu Status", Toast.LENGTH_SHORT).show()
+        startActivity(Intent(this, StatusActivity::class.java))
     }
 
     private fun scheduleAddon(item: AddonItem, email: String, password: String, selectedThumbUrl: String? = null) {
         if (busy) return
-        busy = true
-        setBusy(true)
-        progressBar.visibility = View.VISIBLE
-        statusText.text = "Menyiapkan: ${item.title}"
-        val workItem = item.copy(thumbnailUrl = selectedThumbUrl ?: item.thumbnailUrl)
-
-        lifecycleScope.launch {
-            val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
-            val appId = prefs.getString("mf_app_id", "42511").orEmpty().ifBlank { "42511" }
-            val safelinkToken = prefs.getString("safelink_api_token", "").orEmpty()
-            val uid = UUID.randomUUID().toString()
-            val videoDir = StoragePaths.video(this@AddonActivity).apply { mkdirs() }
-            val videoFile = File(videoDir, "$uid.mp4")
-            val tmpDir = File(filesDir, "tmp").apply { mkdirs() }
-            val thumbTmp = File(tmpDir, "addon_thumb_$uid.img")
-            val pkgTmp = File(tmpDir, "addon_pkg_$uid.${item.packageExt}")
-            try {
-                var mediafireLink = ""
-                var shortlink: String? = null
-
-                // 1. Upload paket jika ada URL langsung non-DRM dan kredensial MediaFire tersedia.
-                if (!item.packageUrl.isNullOrBlank() && email.isNotBlank() && password.isNotBlank()) {
-                    statusText.text = "Mengunduh file paket ${item.packageFileName}..."
-                    MediaFireBridge.downloadPackage(this@AddonActivity, item, pkgTmp) { msg ->
-                        runOnUiThread { statusText.text = msg }
-                    }
-                    statusText.text = "Mengunggah file paket ke MediaFire..."
-                    mediafireLink = withContext(Dispatchers.IO) {
-                        MediaFireApi.upload(email, password, appId, pkgTmp, item.packageFileName) { done, total ->
-                            runOnUiThread {
-                                if (total > 0) statusText.text = "Upload paket ke MediaFire ${done * 100 / total}%"
-                            }
-                        }
-                    }
-                    pkgTmp.delete()
-
-                    if (safelinkToken.isNotBlank()) {
-                        statusText.text = "Membuat shortlink Safelinku..."
-                        try {
-                            shortlink = withContext(Dispatchers.IO) {
-                                SafelinkuApi.createShortlink(safelinkToken, mediafireLink)
-                            }
-                        } catch (e: Exception) {
-                            statusText.text = "Safelinku gagal: ${e.message.orEmpty()} (pakai link MediaFire)"
-                        }
-                    }
-                }
-
-                // 2. Unduh video (YouTube lewat SnapAny / non-YouTube langsung).
-                MediaFireBridge.downloadVideo(this@AddonActivity, item, videoFile) { msg ->
-                    runOnUiThread { statusText.text = msg }
-                }
-
-                // 3. Thumbnail 16:9 (1280x720) — pastikan Bitmap di-recycle setelah selesai.
-                statusText.text = "Menyiapkan thumbnail 16:9..."
-                var thumbPath: String? = null
-                var addonWatermarkId: String? = null
-                val thumbSrc = MediaFireBridge.downloadThumbnail(this@AddonActivity, workItem, thumbTmp)
-                if (thumbSrc != null) {
-                    try {
-                        val bmp = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(thumbSrc.absolutePath) }
-                        if (bmp != null) {
-                            val wm = WatermarkManager.load(this@AddonActivity).firstOrNull()
-                            val wmBmp = wm?.let { withContext(Dispatchers.IO) { BitmapFactory.decodeFile(it.filePath) } }
-                            val hasWm = wm != null && wmBmp != null
-                            var out: android.graphics.Bitmap? = null
-                            try {
-                                val cropped = withContext(Dispatchers.IO) {
-                                    out = ThumbnailEditor.render(
-                                        bmp, wmBmp, ThumbnailEditor.OUT_W, ThumbnailEditor.OUT_H,
-                                        0.5f,
-                                        wm?.scale ?: 0.2f,
-                                        wm?.xPct ?: 0.05f,
-                                        wm?.yPct ?: 0.05f,
-                                        wm?.opacity ?: 0.8f,
-                                        hasWm
-                                    )
-                                    ThumbnailEditor.saveJpeg(this@AddonActivity, out!!, "addon_thumb_${UUID.randomUUID()}.jpg")
-                                }
-                                thumbPath = UploadQueue.storeThumb(this@AddonActivity, cropped)
-                                cropped.delete()
-                                if (wm != null) addonWatermarkId = wm.id
-                            } finally {
-                                out?.recycle()
-                                bmp.recycle()
-                                wmBmp?.recycle()
-                            }
-                        }
-                    } catch (_: Exception) {
-                    }
-                }
-                thumbTmp.delete()
-
-                val titleTemplate = loadFirstTitleTemplate()
-                val finalTitle = if (titleTemplate.isNotBlank()) titleTemplate.replace("{nama_addon}", item.title) else item.title
-                val queueItem = QueueItem(
-                    videoPath = videoFile.absolutePath,
-                    title = finalTitle,
-                    desc = item.description,
-                    addonLink = mediafireLink,
-                    addonShortlink = shortlink,
-                    descTemplate = loadFirstDescTemplate(),
-                    thumbPath = thumbPath,
-                    watermarkId = addonWatermarkId,
-                )
-                UploadQueue.add(this@AddonActivity, queueItem)
-                val req = androidx.work.OneTimeWorkRequestBuilder<UploadWorker>().build()
-                androidx.work.WorkManager.getInstance(this@AddonActivity).enqueue(req)
-                val linkInfo = shortlink ?: mediafireLink.takeIf { it.isNotBlank() } ?: "(tanpa link paket)"
-                statusText.text = "Masuk antrian upload: $finalTitle\n" +
-                    "Ukuran video: ${MineIdClient.formatSize(videoFile.length())}\n" +
-                    "Link: $linkInfo\n" +
-                    "Antrian: ${UploadQueue.count(this@AddonActivity)}"
-                Toast.makeText(this@AddonActivity, "Masuk antrian upload", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                AppLog.log("ADDON", "Gagal upload ${item.title}: ${e.javaClass.simpleName}: ${e.message}\n${e.stackTraceToString().take(2000)}")
-                videoFile.delete()
-                thumbTmp.delete()
-                pkgTmp.delete()
-                statusText.text = "Gagal upload: ${e.message.orEmpty()}"
-            } finally {
-                progressBar.visibility = View.GONE
-                busy = false
-                setBusy(false)
-            }
-        }
-    }
-
-    private fun loadFirstDescTemplate(): String {
-        return try {
-            val raw = AccountPrefs.get(this).getString("desc_templates", "[]").orEmpty()
-            val arr = org.json.JSONArray(raw)
-            if (arr.length() > 0) arr.getString(0) else ""
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private fun loadFirstTitleTemplate(): String {
-        return try {
-            val prefs = AccountPrefs.get(this)
-            val raw = prefs.getString("title_templates", "[]").orEmpty()
-            val arr = org.json.JSONArray(raw)
-            if (arr.length() > 0) arr.getString(0) else
-                prefs.getString("title_template", "").orEmpty()
-        } catch (_: Exception) {
-            AccountPrefs.get(this).getString("title_template", "").orEmpty()
-        }
+        val id = UUID.randomUUID().toString()
+        val hasPackage = !item.packageUrl.isNullOrBlank()
+        val thumbUrl = selectedThumbUrl ?: item.thumbnailUrl
+        ProcessStore.upsert(
+            this,
+            ProcessInfo(
+                id = id,
+                title = item.title,
+                status = ProcessInfo.STATUS_PREPARING,
+                steps = ProcessStep.initialSteps(hasPackage = hasPackage)
+            )
+        )
+        val job = PrepareJob(
+            id = id,
+            kind = PrepareJob.KIND_ADDON,
+            title = item.title,
+            description = item.description,
+            videoUrl = item.videoUrl,
+            packageUrl = item.packageUrl,
+            packageFileName = item.packageFileName,
+            packageExt = item.packageExt,
+            thumbnailUrl = thumbUrl,
+            format = null,
+            useResultTitle = false
+        )
+        PrepareWorker.enqueue(this, job)
+        statusText.text = "Masuk proses: ${item.title}..."
+        Toast.makeText(this, "Masuk proses di menu Status", Toast.LENGTH_SHORT).show()
+        startActivity(Intent(this, StatusActivity::class.java))
     }
 
     private fun downloadAddon(item: AddonItem) {

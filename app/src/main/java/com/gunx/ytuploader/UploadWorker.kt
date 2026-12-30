@@ -30,8 +30,10 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
         val item = queue.first()
         val videoFile = File(item.videoPath)
+        ProcessStore.ensureForQueueItem(ctx, item)
         if (!videoFile.exists()) {
             AppLog.log("UPLOAD", "File video tidak ditemukan: ${item.videoPath}")
+            ProcessStore.failRunningStep(ctx, item.id, "File video tidak ditemukan")
             UploadQueue.remove(ctx, item.id)
             notifyStatus(ctx, "File video tidak ditemukan: ${item.title}")
             scheduleNext(ctx)
@@ -41,12 +43,27 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val token = TokenManager.getStoredToken(ctx)
         if (token == null) {
             AppLog.log("UPLOAD", "Login YouTube diperlukan untuk ${item.title}")
+            ProcessStore.update(
+                ctx, item.id,
+                status = ProcessInfo.STATUS_FAILED,
+                error = "Login YouTube diperlukan",
+                stepKey = ProcessStep.KEY_UPLOAD_VIDEO,
+                stepState = ProcessStep.FAILED,
+                stepDetail = "Login YouTube diperlukan"
+            )
             notifyStatus(ctx, "Login YouTube diperlukan untuk memproses antrian. Buka Pengaturan lalu login ulang.")
             return Result.failure()
         }
 
         // Jalankan sebagai foreground supaya upload panjang tidak dibatalkan sistem di tengah jalan.
         runCatching { setUploadingForeground(item.title) }
+
+        ProcessStore.update(
+            ctx, item.id,
+            title = item.title,
+            status = ProcessInfo.STATUS_UPLOADING,
+            error = ""
+        )
 
         val tmp = videoFile
         try {
@@ -55,15 +72,39 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             if (shortlink == null && item.addonLink.isNotBlank()) {
                 val apiToken = prefs.getString("safelink_api_token", "").orEmpty()
                 if (apiToken.isNotBlank()) {
+                    ProcessStore.update(
+                        ctx, item.id,
+                        stepKey = ProcessStep.KEY_SHORTLINK,
+                        stepState = ProcessStep.RUNNING,
+                        stepDetail = "Membuat shortlink..."
+                    )
                     try {
                         shortlink = withContext(Dispatchers.IO) {
                             SafelinkuApi.createShortlink(apiToken, item.addonLink)
                         }
+                        ProcessStore.update(
+                            ctx, item.id,
+                            stepKey = ProcessStep.KEY_SHORTLINK,
+                            stepState = ProcessStep.DONE,
+                            stepDetail = shortlink.orEmpty()
+                        )
                     } catch (e: Exception) {
                         AppLog.log("SAFELINKU", "Gagal: ${e.javaClass.simpleName}: ${e.message}")
+                        ProcessStore.update(
+                            ctx, item.id,
+                            stepKey = ProcessStep.KEY_SHORTLINK,
+                            stepState = ProcessStep.FAILED,
+                            stepDetail = "Gagal, pakai link MediaFire"
+                        )
                         notifyStatus(ctx, "Safelinku gagal: ${e.message.orEmpty()} (pakai link MediaFire)")
                     }
                 } else {
+                    ProcessStore.update(
+                        ctx, item.id,
+                        stepKey = ProcessStep.KEY_SHORTLINK,
+                        stepState = ProcessStep.SKIPPED,
+                        stepDetail = "Token Safelinku kosong"
+                    )
                     notifyStatus(ctx, "Token Safelinku kosong, pakai link MediaFire langsung")
                 }
             }
@@ -73,28 +114,83 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val keyword = item.title.ifBlank { deriveName(item.videoPath) }
             val fullDesc = buildDescription(item.desc, linkForDesc, item.descTemplate, keyword)
 
+            ProcessStore.update(
+                ctx, item.id,
+                stepKey = ProcessStep.KEY_UPLOAD_VIDEO,
+                stepState = ProcessStep.RUNNING,
+                stepDetail = "Menyiapkan upload..."
+            )
+            var lastPct = -1
             val mime = mimeFor(videoFile.name)
             val videoId = withContext(Dispatchers.IO) {
-                Uploader.upload(token, tmp, mime, item.title, fullDesc, "public") { _, _ -> }
-            }
-
-            // Thumbnail
-            if (item.thumbPath != null) {
-                try {
-                    val f = File(item.thumbPath)
-                    if (f.exists()) {
-                        withContext(Dispatchers.IO) {
-                            Uploader.uploadThumbnail(token, videoId, f)
+                Uploader.upload(token, tmp, mime, item.title, fullDesc, "public") { sent, total ->
+                    if (total > 0) {
+                        val pct = (sent * 100 / total).toInt()
+                        if (pct != lastPct && (pct == 100 || pct - lastPct >= 2 || lastPct < 0)) {
+                            lastPct = pct
+                            ProcessStore.update(
+                                ctx, item.id,
+                                stepKey = ProcessStep.KEY_UPLOAD_VIDEO,
+                                stepState = ProcessStep.RUNNING,
+                                stepDetail = "$pct%"
+                            )
                         }
-                        notifyStatus(ctx, "Thumbnail terpasang: ${item.title}")
                     }
-                } catch (e: Exception) {
-                    AppLog.log("THUMB", "Gagal thumbnail ${item.title}: ${e.message}")
-                    notifyStatus(ctx, "Thumbnail gagal ${item.title}: ${e.message.orEmpty()}")
                 }
             }
+            ProcessStore.update(
+                ctx, item.id,
+                stepKey = ProcessStep.KEY_UPLOAD_VIDEO,
+                stepState = ProcessStep.DONE,
+                stepDetail = "Terunggah ke YouTube"
+            )
 
-            UploadHistory.add(ctx, item.title, videoId, shortlink)
+            // Thumbnail
+            if (item.thumbPath != null && File(item.thumbPath).exists()) {
+                val f = File(item.thumbPath)
+                ProcessStore.update(
+                    ctx, item.id,
+                    stepKey = ProcessStep.KEY_THUMBNAIL,
+                    stepState = ProcessStep.RUNNING,
+                    stepDetail = "Memasang thumbnail..."
+                )
+                try {
+                    withContext(Dispatchers.IO) {
+                        Uploader.uploadThumbnail(token, videoId, f)
+                    }
+                    ProcessStore.update(
+                        ctx, item.id,
+                        stepKey = ProcessStep.KEY_THUMBNAIL,
+                        stepState = ProcessStep.DONE,
+                        stepDetail = "Thumbnail terpasang"
+                    )
+                    notifyStatus(ctx, "Thumbnail terpasang: ${item.title}")
+                } catch (e: Exception) {
+                    AppLog.log("THUMB", "Gagal thumbnail ${item.title}: ${e.message}")
+                    ProcessStore.update(
+                        ctx, item.id,
+                        stepKey = ProcessStep.KEY_THUMBNAIL,
+                        stepState = ProcessStep.FAILED,
+                        stepDetail = e.message.orEmpty().ifBlank { "Gagal pasang thumbnail" }
+                    )
+                    notifyStatus(ctx, "Thumbnail gagal ${item.title}: ${e.message.orEmpty()}")
+                }
+            } else {
+                ProcessStore.update(
+                    ctx, item.id,
+                    stepKey = ProcessStep.KEY_THUMBNAIL,
+                    stepState = ProcessStep.SKIPPED,
+                    stepDetail = "Tidak ada thumbnail"
+                )
+            }
+
+            val finalSteps = ProcessStore.get(ctx, item.id)?.steps.orEmpty()
+            ProcessStore.update(
+                ctx, item.id,
+                status = ProcessInfo.STATUS_DONE,
+                error = ""
+            )
+            UploadHistory.add(ctx, item.title, videoId, shortlink, finalSteps)
             UploadQueue.remove(ctx, item.id)
             UploadQueue.deleteFiles(ctx, item)
             AppLog.log("UPLOAD", "Sukses ${item.title} -> videoId=$videoId")
@@ -115,6 +211,10 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             val permanent = httpCode == 400 || httpCode == 401 || httpCode == 403 || httpCode == 404
             if (permanent) {
                 // Error permanen: berhenti retry agar tidak spam dan tidak membuat video ganda di YouTube.
+                ProcessStore.failRunningStep(
+                    ctx, item.id,
+                    e.message.orEmpty().ifBlank { "Upload gagal (HTTP $httpCode)" }
+                )
                 notifyStatus(
                     ctx,
                     "Gagal upload ${item.title}: ${e.message.orEmpty()}\n" +
@@ -130,6 +230,13 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             } else {
                 e.message.orEmpty()
             }
+            ProcessStore.update(
+                ctx, item.id,
+                status = ProcessInfo.STATUS_QUEUED,
+                stepKey = ProcessStep.KEY_UPLOAD_VIDEO,
+                stepState = ProcessStep.PENDING,
+                stepDetail = "Akan dicoba lagi: $reason"
+            )
             notifyStatus(ctx, "Gagal upload ${item.title}: $reason")
             return Result.retry()
         }
@@ -187,7 +294,8 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     private fun scheduleNext(ctx: Context) {
         if (UploadQueue.count(ctx) <= 0) return
         val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
-        WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.KEEP, req)
+        // APPEND supaya item berikutnya tetap diproses setelah worker ini selesai.
+        WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
     }
 
     /** Satu ID notifikasi tetap supaya notifikasi baru mengganti yang lama, tidak menumpuk. */
@@ -212,7 +320,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
         fun schedule(ctx: Context) {
             val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
-            WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.KEEP, req)
+            WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
         }
     }
 }

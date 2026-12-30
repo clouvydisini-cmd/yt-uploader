@@ -40,9 +40,9 @@ object SnapAnyApi {
     private val JSON_MEDIA_TYPE = "application/json; charset=UTF-8".toMediaType()
     private val YOUTUBE_ID_REGEX = Regex("^[A-Za-z0-9_-]{6,20}$")
 
-    val VIDEO_FORMATS = listOf("1080", "720", "480", "360", "2160", "1440")
+    val VIDEO_FORMATS = listOf("2160", "1440", "1080", "720", "480", "360")
     val AUDIO_FORMATS = listOf("audio", "audio-aac", "audio-mp3")
-    val SUPPORTED_FORMATS = VIDEO_FORMATS + AUDIO_FORMATS
+    val SUPPORTED_FORMATS = listOf("best") + VIDEO_FORMATS + AUDIO_FORMATS
 
     private val http = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
@@ -199,7 +199,16 @@ object SnapAnyApi {
     }
 
     fun formatLabel(format: String): String = when (format.lowercase()) {
-        "best" -> "Best quality"
+        "best" -> "Otomatis (kualitas terbaik)"
+        "2160" -> "2160p (4K)"
+        "1440" -> "1440p (2K)"
+        "1080" -> "1080p (Full HD)"
+        "720" -> "720p (HD)"
+        "480" -> "480p"
+        "360" -> "360p"
+        "audio", "m4a", "opus" -> "Audio (M4A)"
+        "audio-aac" -> "Audio (AAC)"
+        "audio-mp3", "mp3" -> "Audio (MP3)"
         else -> format
     }
 
@@ -278,13 +287,15 @@ object SnapAnyApi {
     fun pickVideo(result: SnapResult, quality: String?): SnapVariant? {
         val list = result.videos
         if (list.isEmpty()) return null
-        val q = quality?.trim()?.lowercase() ?: return list.first()
+        val q = quality?.trim()?.lowercase().orEmpty()
         if (q in listOf("best", "")) return list.first()
         if (q.startsWith("audio")) return null
         val wanted = q.removeSuffix("p")
-        return list.find { it.qualityLabel.lowercase().removeSuffix("p") == wanted }
-            ?: list.find { it.quality?.toString()?.lowercase() == wanted }
-            ?: list.first()
+        // Hanya varian dengan resolusi yang dipilih. Jangan fallback ke resolusi lain.
+        return list.firstOrNull({
+            it.qualityLabel.lowercase().removeSuffix("p") == wanted ||
+                it.quality?.toString()?.lowercase() == wanted
+        })
     }
 
     /**
@@ -345,45 +356,46 @@ object SnapAnyApi {
                     }
                 }
 
-                val chosen = pickVideo(result, chosenFormat) ?: result.videos.firstOrNull()
-                val ordered = buildList {
-                    chosen?.let { add(it) }
-                    result.videos.forEach { v ->
-                        if (chosen == null || v.url != chosen.url || v.proxyUrl != chosen.proxyUrl) add(v)
-                    }
-                }.distinctBy { it.url + "|" + it.proxyUrl + "|" + it.quality }
-
-                if (ordered.isEmpty()) {
-                    lastErr = ApiException(404, "Tidak ada varian video yang tersedia dari SnapAny.")
-                    return@repeat
+                val chosen = pickVideo(result, chosenFormat)
+                if (chosen == null) {
+                    val available = result.videos
+                        .map { it.qualityLabel.ifBlank { it.quality?.toString().orEmpty() } }
+                        .filter { it.isNotBlank() }
+                        .distinct()
+                    throw ApiException(
+                        404,
+                        "Resolusi ${formatLabel(chosenFormat)} tidak tersedia di video ini." +
+                            if (available.isNotEmpty()) " Pilihan yang ada: ${available.joinToString(", ")}." else ""
+                    )
                 }
 
-                for (variant in ordered) {
-                    // Coba URL proxy dulu (tidak terikat IP perangkat), lalu URL langsung.
-                    val urls = listOf(variant.proxyUrl, variant.url)
-                        .filter { it.isNotBlank() }.distinct()
-                    if (urls.isEmpty()) continue
-                    val label = variant.qualityLabel.ifBlank { variant.quality?.toString() ?: "best" }
-                    val ext = variant.ext.takeIf { it.isNotEmpty() } ?: extensionForFormat(chosenFormat)
-                    val actualDest = if (dest.extension.isEmpty() && !dest.name.contains('.')) {
-                        File(dest.parentFile, "${result.title.ifBlank { "media" }}.$ext")
-                    } else dest
-                    onProgress("Mengunduh video $label...")
-                    try {
-                        downloadToFile(urls.first(), urls.drop(1).firstOrNull(), actualDest) { loaded, total ->
-                            if (total > 0) onProgress("Mengunduh video $label ${loaded * 100 / total}%")
-                            else onProgress("Mengunduh video $label ${formatSize(loaded)}...")
-                        }
-                        return@withContext SnapDownloadResult(
-                            file = actualDest,
-                            title = result.title.ifBlank { "Video YouTube" },
-                            actualFormat = label,
-                            site = result.site.ifBlank { null },
-                            duration = result.duration
-                        )
-                    } catch (e: Exception) {
-                        lastErr = e
+                // Hanya unduh varian resolusi yang dipilih (proxy dulu, lalu URL langsung).
+                val urls = listOf(chosen.proxyUrl, chosen.url)
+                    .filter { it.isNotBlank() }.distinct()
+                if (urls.isEmpty()) {
+                    lastErr = ApiException(404, "Tidak ada link video untuk resolusi yang dipilih.")
+                    return@repeat
+                }
+                val label = chosen.qualityLabel.ifBlank { chosen.quality?.toString() ?: "best" }
+                val ext = chosen.ext.takeIf { it.isNotEmpty() } ?: extensionForFormat(chosenFormat)
+                val actualDest = if (dest.extension.isEmpty() && !dest.name.contains('.')) {
+                    File(dest.parentFile, "${result.title.ifBlank { "media" }}.$ext")
+                } else dest
+                onProgress("Mengunduh video $label...")
+                try {
+                    downloadToFile(urls.first(), urls.drop(1).firstOrNull(), actualDest) { loaded, total ->
+                        if (total > 0) onProgress("Mengunduh video $label ${loaded * 100 / total}%")
+                        else onProgress("Mengunduh video $label ${formatSize(loaded)}...")
                     }
+                    return@withContext SnapDownloadResult(
+                        file = actualDest,
+                        title = result.title.ifBlank { "Video YouTube" },
+                        actualFormat = label,
+                        site = result.site.ifBlank { null },
+                        duration = result.duration
+                    )
+                } catch (e: Exception) {
+                    lastErr = e
                 }
                 if (attempt == 0) onProgress("Link ditolak, mencoba ambil link baru...")
             }

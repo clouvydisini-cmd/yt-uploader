@@ -128,7 +128,7 @@ object MediaFireBridge {
         val cfg = config(ctx)
         if (cfg.listUrl.isNotBlank()) {
             onStatus?.invoke("Memuat dari URL daftar custom...")
-            return@withContext AddonPage(fetchFromCustomListUrl(cfg), hasMore = false)
+            return@withContext AddonPage(fetchFromCustomListUrl(cfg, query), hasMore = false)
         }
 
         val mineIdType = typeFilter?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "all" }
@@ -174,7 +174,7 @@ object MediaFireBridge {
         AddonPage(items, hasMore)
     }
 
-    private fun fetchFromCustomListUrl(cfg: BridgeConfig): List<AddonItem> {
+    private fun fetchFromCustomListUrl(cfg: BridgeConfig, query: String?): List<AddonItem> {
         val reqBuilder = Request.Builder().url(cfg.listUrl).get()
         if (cfg.dlcApiKey.isNotBlank()) {
             reqBuilder.addHeader("Authorization", "Bearer ${cfg.dlcApiKey}")
@@ -183,7 +183,15 @@ object MediaFireBridge {
             val raw = res.body?.string().orEmpty()
             check(res.isSuccessful) { "HTTP ${res.code}: ${raw.take(200)}" }
             val root: Any = if (raw.trimStart().startsWith("[")) JSONArray(raw) else JSONObject(raw)
-            return extractItems(root).mapNotNull { parseCustomItem(it) }
+            val items = extractItems(root).mapNotNull { parseCustomItem(it) }
+            val q = query?.trim().orEmpty()
+            if (q.isEmpty()) return items
+            // Cari di seluruh item daftar custom, bukan hanya yang sudah dimuat di layar.
+            return items.filter { item ->
+                item.title.contains(q, ignoreCase = true) ||
+                    item.description.contains(q, ignoreCase = true) ||
+                    item.creator?.contains(q, ignoreCase = true) == true
+            }
         }
     }
 
@@ -251,6 +259,38 @@ object MediaFireBridge {
         }
         dest
     }
+
+    /** Unduh file paket langsung dari URL (dipakai worker latar belakang). */
+    suspend fun downloadPackageUrl(
+        ctx: Context,
+        packageUrl: String,
+        dest: File,
+        fileName: String,
+        onProgress: (String) -> Unit = {}
+    ): File = withContext(Dispatchers.IO) {
+        val cfg = config(ctx)
+        val direct = packageUrl.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+            ?: error("URL file paket tidak valid")
+        dest.parentFile?.mkdirs()
+        val auth = cfg.dlcApiKey.takeIf { it.isNotBlank() }?.let { "Bearer $it" }
+        onProgress("Mengunduh file paket $fileName...")
+        downloadToFile(direct, dest, auth) { loaded, total ->
+            if (total > 0) onProgress("Mengunduh paket ${loaded * 100 / total}%")
+        }
+        dest
+    }
+
+    /** Unduh gambar thumbnail dari URL langsung, kembalikan true bila berhasil. */
+    suspend fun downloadThumbnailUrl(url: String, dest: File): Boolean =
+        withContext(Dispatchers.IO) {
+            try {
+                dest.parentFile?.mkdirs()
+                downloadToFile(url, dest, null)
+                dest.exists() && dest.length() > 0L
+            } catch (_: Exception) {
+                false
+            }
+        }
 
     /**
      * Unduh video ke `dest`:

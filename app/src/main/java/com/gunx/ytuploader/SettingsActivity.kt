@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.view.View
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.EditText
@@ -165,6 +166,15 @@ class SettingsActivity : AppCompatActivity() {
         val savedFormat = SnapAnyApi.normalizeFormat(prefs.getString("snapany_format", "best"))
         val formatIndex = SnapAnyApi.SUPPORTED_FORMATS.indexOf(savedFormat).coerceAtLeast(0)
         snapFormatSpinner.setSelection(formatIndex)
+        // Simpan resolusi langsung saat dipilih supaya tidak lupa menekan tombol simpan.
+        snapFormatSpinner.onItemSelectedListener = object : android.widget.AdapterView.OnItemSelectedListener {
+            override fun onItemSelected(parent: android.widget.AdapterView<*>?, view: View?, position: Int, id: Long) {
+                val selected = SnapAnyApi.SUPPORTED_FORMATS.getOrElse(position) { "best" }
+                getSharedPreferences("prefs", Context.MODE_PRIVATE).edit()
+                    .putString("snapany_format", selected).apply()
+            }
+            override fun onNothingSelected(parent: android.widget.AdapterView<*>?) {}
+        }
 
         versionInfo.text = "Versi app: ${packageManager.getPackageInfo(packageName, 0).versionName}"
 

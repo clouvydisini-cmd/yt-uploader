@@ -35,6 +35,29 @@
                 style="@style/Widget.YtUploader.SectionLabel"
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
+                android:text="PROSES" />
+
+            <LinearLayout
+                android:id="@+id/processList"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="vertical" />
+
+            <TextView
+                android:id="@+id/processEmpty"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="Tidak ada proses berjalan."
+                android:textColor="@color/text_muted"
+                android:textSize="13sp" />
+
+            <TextView
+                style="@style/Widget.YtUploader.SectionLabel"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
                 android:text="ANTRIAN" />
 
             <LinearLayout
