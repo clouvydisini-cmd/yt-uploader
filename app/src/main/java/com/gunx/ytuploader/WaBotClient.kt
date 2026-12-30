@@ -89,7 +89,7 @@ object WaBotClient {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
-                readTimeout = 15000
+                readTimeout = 20000
                 doOutput = true
             }
             conn.outputStream.use { it.write("{}".toByteArray(Charsets.UTF_8)) }
@@ -111,7 +111,7 @@ object WaBotClient {
                 requestMethod = "POST"
                 setRequestProperty("Content-Type", "application/json")
                 connectTimeout = 8000
-                readTimeout = 8000
+                readTimeout = 30000
                 doOutput = true
             }
             val body = JSONObject().apply { put("phone", phone) }.toString()

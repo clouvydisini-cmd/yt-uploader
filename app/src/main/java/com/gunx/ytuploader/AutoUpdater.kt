@@ -172,7 +172,8 @@ object AutoUpdater {
 
         val file = try {
             withContext(Dispatchers.IO) {
-                val dir = File(activity.cacheDir, "updates")
+                val baseDir = activity.externalCacheDir ?: activity.cacheDir
+                val dir = File(baseDir, "updates")
                 if (!dir.exists()) dir.mkdirs()
                 val outFile = File(dir, "yt-uploader-update.apk")
                 if (outFile.exists()) outFile.delete()
@@ -191,6 +192,7 @@ object AutoUpdater {
                                 val n = input.read(buf)
                                 if (n == -1) break
                                 out.write(buf, 0, n)
+                                out.flush()
                                 done += n
                                 if (total > 0 && done - last > 64 * 1024) {
                                     last = done
@@ -201,6 +203,8 @@ object AutoUpdater {
                                     }
                                 }
                             }
+                            out.flush()
+                            out.fd.sync()
                             written = done
                         }
                     }
@@ -212,6 +216,7 @@ object AutoUpdater {
                 outFile
             }
         } catch (e: Exception) {
+            AppLog.log("UPDATE", "Gagal unduh: ${e.javaClass.simpleName}: ${e.message.orEmpty()}")
             activity.runOnUiThread {
                 progressDialog.dismiss()
                 Toast.makeText(activity, "Gagal unduh update: ${e.message.orEmpty()}", Toast.LENGTH_LONG).show()
@@ -219,10 +224,12 @@ object AutoUpdater {
             return
         }
 
+        AppLog.log("UPDATE", "Unduh selesai: ${file.length()} byte, path=${file.absolutePath}")
         activity.runOnUiThread {
             progressDialog.dismiss()
             val blocked = archiveProblem(activity, file)
             if (blocked != null) {
+                AppLog.log("UPDATE", "Diblokir: $blocked")
                 file.delete()
                 AlertDialog.Builder(activity)
                     .setTitle("Update tidak bisa dipasang")
