@@ -22,6 +22,7 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var phoneInput: EditText
     private lateinit var pairButton: Button
     private lateinit var statusButton: Button
+    private lateinit var startTermuxButton: Button
     private lateinit var statusText: TextView
     private lateinit var pairingCodeText: TextView
     private lateinit var targetInput: EditText
@@ -46,6 +47,7 @@ class WaBotActivity : AppCompatActivity() {
         phoneInput = findViewById(R.id.waBotPhoneInput)
         pairButton = findViewById(R.id.waBotPairButton)
         statusButton = findViewById(R.id.waBotStatusButton)
+        startTermuxButton = findViewById(R.id.waBotStartTermuxButton)
         statusText = findViewById(R.id.waBotStatusText)
         pairingCodeText = findViewById(R.id.waBotPairingCodeText)
         targetInput = findViewById(R.id.waBotTargetInput)
@@ -76,6 +78,29 @@ class WaBotActivity : AppCompatActivity() {
                 val code = res.optString("code", "-")
                 pairingCodeText.text = "Kode pairing: $code"
                 log("Kode pairing: $code")
+            }
+        }
+
+        startTermuxButton.setOnClickListener {
+            val intent = Intent().apply {
+                setClassName("com.termux", "com.termux.app.RunCommandService")
+                action = "com.termux.RUN_COMMAND"
+                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", "cd ~/yt-uploader-bot && npm start"))
+                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+            }
+            try {
+                startService(intent)
+                toast("Perintah dikirim ke Termux")
+                log("Perintah jalankan bot dikirim ke Termux")
+            } catch (e: Exception) {
+                toast("Termux tidak ditemukan atau tidak mengizinkan")
+                log("Gagal jalankan Termux: ${e.message}")
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://f-droid.org/packages/com.termux/")))
+                } catch (_: Exception) {
+                }
             }
         }
 

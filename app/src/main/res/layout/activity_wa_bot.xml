@@ -90,6 +90,21 @@
                     android:layout_marginTop="6dp"
                     android:text="Cek Status Bot" />
 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/waBotStartTermuxButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Jalankan Bot via Termux" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Butuh Termux terpasang. Salin folder bot ke ~/yt-uploader-bot di Termux, lalu install node (pkg install nodejs)." />
+
                 <TextView
                     android:id="@+id/waBotStatusText"
                     android:layout_width="match_parent"
