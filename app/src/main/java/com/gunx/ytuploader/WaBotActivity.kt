@@ -29,6 +29,8 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var pairingCodeText: TextView
     private lateinit var targetInput: EditText
     private lateinit var addTargetButton: Button
+    private lateinit var checkIdButton: Button
+    private lateinit var resolveChannelButton: Button
     private lateinit var targetList: LinearLayout
     private lateinit var refreshTargetsButton: Button
     private lateinit var enabledSwitch: SwitchCompat
@@ -40,6 +42,7 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var testButton: Button
     private lateinit var logText: TextView
     private var lastPairingCode: String = "-"
+    private var lastResolvedId: String = ""
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -59,6 +62,8 @@ class WaBotActivity : AppCompatActivity() {
         pairingCodeText = findViewById(R.id.waBotPairingCodeText)
         targetInput = findViewById(R.id.waBotTargetInput)
         addTargetButton = findViewById(R.id.waBotAddTargetButton)
+        checkIdButton = findViewById(R.id.waBotCheckIdButton)
+        resolveChannelButton = findViewById(R.id.waBotResolveChannelButton)
         targetList = findViewById(R.id.waBotTargetList)
         refreshTargetsButton = findViewById(R.id.waBotRefreshTargetsButton)
         enabledSwitch = findViewById(R.id.waBotEnabled)
@@ -217,15 +222,68 @@ class WaBotActivity : AppCompatActivity() {
 
         refreshTargetsButton.setOnClickListener { loadTargets() }
         addTargetButton.setOnClickListener {
-            val id = targetInput.text.toString().trim()
-            if (id.isBlank()) { toast("ID target wajib diisi"); return@setOnClickListener }
+            val raw = targetInput.text.toString().trim()
+            if (raw.isBlank()) { toast("Link atau ID target wajib diisi"); return@setOnClickListener }
             WaBotClient.setBotUrl(this, urlInput.text.toString())
             lifecycleScope.launch {
-                log("Tambah target $id")
+                log("Resolve target...")
+                val res = withContext(Dispatchers.IO) { WaBotClient.resolve(this@WaBotActivity, raw) }
+                val id = res?.optString("id", "").orEmpty().trim().ifEmpty { raw }
+                if (id.isBlank()) { log("Gagal resolve: ${res?.optString("error") ?: "tidak terhubung"}"); toast("Gagal"); return@launch }
+                val name = res?.optString("name", "").orEmpty()
+                log("Tambah target $id${if (name.isNotBlank()) " ($name)" else ""}")
                 val list = withContext(Dispatchers.IO) { WaBotClient.addTarget(this@WaBotActivity, id) }
                 renderTargetsList(list)
                 targetInput.setText("")
                 log("Target sekarang: ${list.size}")
+                if (name.isNotBlank()) toast("Ditambahkan: $name")
+            }
+        }
+
+        checkIdButton.setOnClickListener {
+            val raw = targetInput.text.toString().trim()
+            if (raw.isBlank()) { toast("Link atau ID wajib diisi"); return@setOnClickListener }
+            WaBotClient.setBotUrl(this, urlInput.text.toString())
+            lifecycleScope.launch {
+                log("Cek ID...")
+                val res = withContext(Dispatchers.IO) { WaBotClient.resolve(this@WaBotActivity, raw) }
+                if (res == null || res.has("error")) {
+                    val err = res?.optString("error") ?: "bot tidak terjangkau"
+                    log("Gagal cek ID: $err")
+                    toast(err)
+                    return@launch
+                }
+                val id = res.optString("id", "-")
+                val name = res.optString("name", "")
+                val type = res.optString("type", "")
+                lastResolvedId = id
+                log("ID: $id${if (name.isNotBlank()) "  Nama: $name" else ""}  Tipe: $type")
+                // Salin ID ke clipboard.
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("id", id))
+                toast("ID disalin: $id")
+            }
+        }
+
+        resolveChannelButton.setOnClickListener {
+            val raw = channelIdInput.text.toString().trim()
+            if (raw.isBlank()) { toast("Link atau ID saluran wajib diisi"); return@setOnClickListener }
+            WaBotClient.setBotUrl(this, urlInput.text.toString())
+            lifecycleScope.launch {
+                log("Resolve saluran...")
+                val res = withContext(Dispatchers.IO) { WaBotClient.resolve(this@WaBotActivity, raw) }
+                if (res == null || res.has("error")) {
+                    val err = res?.optString("error") ?: "bot tidak terjangkau"
+                    log("Gagal resolve saluran: $err")
+                    toast(err)
+                    return@launch
+                }
+                val id = res.optString("id", "")
+                val name = res.optString("name", "")
+                if (id.isNotBlank()) channelIdInput.setText(id)
+                if (name.isNotBlank()) channelNameInput.setText(name)
+                log("Saluran: $id${if (name.isNotBlank()) " ($name)" else ""}")
+                toast("ID saluran diisi")
             }
         }
 

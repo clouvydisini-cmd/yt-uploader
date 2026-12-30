@@ -214,6 +214,43 @@ app.delete('/targets', (req, res) => {
   res.json(list);
 });
 
+// Cek/resolve ID dari link WhatsApp atau JID langsung.
+app.post('/resolve', async (req, res) => {
+  const input = (req.body.link || req.body.id || '').trim();
+  if (!input) return res.status(400).json({ error: 'link required' });
+  // JID langsung.
+  if (/@/.test(input)) {
+    let type = 'user';
+    if (input.endsWith('@g.us')) type = 'group';
+    else if (input.endsWith('@newsletter')) type = 'channel';
+    return res.json({ id: input, name: '', type });
+  }
+  // Link grup.
+  let m = input.match(/chat\.whatsapp\.com\/(?:invite\/)?([A-Za-z0-9_-]+)/i);
+  if (m) {
+    if (!connected || !sock) return res.status(503).json({ error: 'bot belum terhubung' });
+    try {
+      const meta = await sock.groupGetInviteInfo(m[1]);
+      return res.json({ id: meta.id, name: meta.subject || '', type: 'group' });
+    } catch (e) {
+      return res.status(500).json({ error: (e && e.message) || 'gagal resolve grup' });
+    }
+  }
+  // Link saluran.
+  m = input.match(/whatsapp\.com\/channel\/([A-Za-z0-9_-]+)/i);
+  if (m) {
+    if (!connected || !sock) return res.status(503).json({ error: 'bot belum terhubung' });
+    try {
+      const meta = await sock.newsletterMetadata('invite', m[1]);
+      if (!meta) throw new Error('saluran tidak ditemukan');
+      return res.json({ id: meta.id, name: meta.name || '', type: 'channel' });
+    } catch (e) {
+      return res.status(500).json({ error: (e && e.message) || 'gagal resolve saluran' });
+    }
+  }
+  return res.status(400).json({ error: 'link tidak dikenali' });
+});
+
 app.post('/send', async (req, res) => {
   const text = (req.body.text || '').trim();
   const image = (req.body.image || '').trim(); // base64

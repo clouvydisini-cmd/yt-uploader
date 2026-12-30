@@ -89,6 +89,7 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var waBotDelayInput: EditText
     private lateinit var waBotChannelIdInput: EditText
     private lateinit var waBotChannelNameInput: EditText
+    private lateinit var waBotResolveChannelButton: Button
     private lateinit var waBotSaveButton: Button
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
@@ -157,6 +158,7 @@ class SettingsActivity : AppCompatActivity() {
         waBotDelayInput = findViewById(R.id.waBotDelayInput)
         waBotChannelIdInput = findViewById(R.id.waBotChannelIdInput)
         waBotChannelNameInput = findViewById(R.id.waBotChannelNameInput)
+        waBotResolveChannelButton = findViewById(R.id.waBotResolveChannelButton)
         waBotSaveButton = findViewById(R.id.waBotSaveButton)
 
         val formatLabels = SnapAnyApi.SUPPORTED_FORMATS.map { SnapAnyApi.formatLabel(it) }
@@ -247,6 +249,24 @@ class SettingsActivity : AppCompatActivity() {
         saveRefreshTokenButton.setOnClickListener { saveRefreshToken() }
         addonSaveButton.setOnClickListener { saveAddonConfig() }
         waBotSaveButton.setOnClickListener { saveWaBotConfig() }
+        waBotResolveChannelButton.setOnClickListener {
+            val raw = waBotChannelIdInput.text.toString().trim()
+            if (raw.isBlank()) { Toast.makeText(this, "Tempel link atau ID saluran", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+            WaBotClient.setBotUrl(this, waBotUrlInput.text.toString())
+            lifecycleScope.launch {
+                val res = withContext(Dispatchers.IO) { WaBotClient.resolve(this@SettingsActivity, raw) }
+                if (res == null || res.has("error")) {
+                    val err = res?.optString("error") ?: "bot tidak terjangkau"
+                    Toast.makeText(this@SettingsActivity, err, Toast.LENGTH_SHORT).show()
+                    return@launch
+                }
+                val id = res.optString("id", "")
+                val name = res.optString("name", "")
+                if (id.isNotBlank()) waBotChannelIdInput.setText(id)
+                if (name.isNotBlank()) waBotChannelNameInput.setText(name)
+                Toast.makeText(this@SettingsActivity, "ID saluran diisi: $id", Toast.LENGTH_SHORT).show()
+            }
+        }
         themeToggleButton.setOnClickListener {
             val prefs = getSharedPreferences("prefs", Context.MODE_PRIVATE)
             val now = prefs.getBoolean("dark_mode", false)

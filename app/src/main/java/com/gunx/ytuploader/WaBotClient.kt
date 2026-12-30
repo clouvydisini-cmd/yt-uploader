@@ -173,6 +173,32 @@ object WaBotClient {
         }
     }
 
+    /** POST /resolve -> JSONObject {id,name,type} atau null. */
+    fun resolve(ctx: Context, input: String): JSONObject? {
+        val base = botUrl(ctx).trimEnd('/')
+        if (base.isBlank()) return null
+        return try {
+            val conn = (URL("$base/resolve").openConnection() as HttpURLConnection).apply {
+                requestMethod = "POST"
+                setRequestProperty("Content-Type", "application/json")
+                connectTimeout = 8000
+                readTimeout = 20000
+                doOutput = true
+            }
+            val body = JSONObject().apply { put("link", input) }.toString()
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.readText().orEmpty()
+            conn.disconnect()
+            if (text.isBlank()) return null
+            JSONObject(text)
+        } catch (e: Exception) {
+            AppLog.log("WABOT", "Gagal resolve: ${e.message}")
+            null
+        }
+    }
+
     fun removeTarget(ctx: Context, id: String): List<String> {
         val base = botUrl(ctx).trimEnd('/')
         if (base.isBlank()) return emptyList()
