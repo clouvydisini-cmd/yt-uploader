@@ -47,6 +47,10 @@ object WaBotClient {
             val body = JSONObject().apply {
                 put("text", text)
                 put("delayMs", delayMs(ctx))
+                val channelId = prefs(ctx).getString("wa_bot_channel_id", "").orEmpty().trim()
+                val channelName = prefs(ctx).getString("wa_bot_channel_name", "").orEmpty().trim()
+                if (channelId.isNotBlank()) put("channelId", channelId)
+                if (channelName.isNotBlank()) put("channelName", channelName)
                 if (imageBytes != null) {
                     put("image", Base64.encodeToString(imageBytes, Base64.NO_WRAP))
                     put("mime", mime ?: "image/jpeg")

@@ -218,19 +218,32 @@ app.post('/send', async (req, res) => {
   const text = (req.body.text || '').trim();
   const image = (req.body.image || '').trim(); // base64
   const mime = (req.body.mime || 'image/jpeg').trim();
+  const channelId = (req.body.channelId || '').trim();
+  const channelName = (req.body.channelName || '').trim();
   if (!text && !image) return res.status(400).json({ error: 'text or image required' });
   if (!connected || !sock) return res.status(503).json({ error: 'not connected' });
   const targets = loadTargets();
   const delayMs = Number(req.body.delayMs) || 5000;
+  // Jika id dan nama saluran diisi, pesan dikirim seolah diteruskan dari saluran itu.
+  const contextInfo = (channelId && channelName) ? {
+    isForwarded: true,
+    forwardingScore: 1,
+    forwardedNewsletterMessageInfo: {
+      newsletterJid: channelId,
+      newsletterName: channelName,
+      serverMessageId: 1,
+      contentType: 1
+    }
+  } : undefined;
   const results = [];
   for (let i = 0; i < targets.length; i++) {
     const id = targets[i];
     try {
       if (image) {
         const buffer = Buffer.from(image, 'base64');
-        await sock.sendMessage(id, { image: buffer, caption: text || undefined, mimetype: mime });
+        await sock.sendMessage(id, { image: buffer, caption: text || undefined, mimetype: mime, contextInfo });
       } else {
-        await sock.sendMessage(id, { text });
+        await sock.sendMessage(id, { text, contextInfo });
       }
       results.push({ id, ok: true });
     } catch (e) {

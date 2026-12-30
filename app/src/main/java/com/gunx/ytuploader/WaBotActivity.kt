@@ -34,6 +34,8 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var enabledSwitch: SwitchCompat
     private lateinit var templateInput: EditText
     private lateinit var delayInput: EditText
+    private lateinit var channelIdInput: EditText
+    private lateinit var channelNameInput: EditText
     private lateinit var saveButton: Button
     private lateinit var testButton: Button
     private lateinit var logText: TextView
@@ -62,6 +64,8 @@ class WaBotActivity : AppCompatActivity() {
         enabledSwitch = findViewById(R.id.waBotEnabled)
         templateInput = findViewById(R.id.waBotTemplateInput)
         delayInput = findViewById(R.id.waBotDelayInput)
+        channelIdInput = findViewById(R.id.waBotChannelIdInput)
+        channelNameInput = findViewById(R.id.waBotChannelNameInput)
         saveButton = findViewById(R.id.waBotSaveButton)
         testButton = findViewById(R.id.waBotTestButton)
         logText = findViewById(R.id.waBotLogText)
@@ -71,6 +75,8 @@ class WaBotActivity : AppCompatActivity() {
         enabledSwitch.isChecked = prefs.getBoolean("wa_bot_enabled", false)
         templateInput.setText(prefs.getString("wa_bot_template", "Link Download : {link}").orEmpty())
         delayInput.setText(prefs.getString("wa_bot_delay", "5").orEmpty())
+        channelIdInput.setText(prefs.getString("wa_bot_channel_id", "").orEmpty())
+        channelNameInput.setText(prefs.getString("wa_bot_channel_name", "").orEmpty())
 
         pairButton.setOnClickListener {
             val phone = phoneInput.text.toString().trim()
@@ -230,6 +236,8 @@ class WaBotActivity : AppCompatActivity() {
                 .putString("wa_bot_url", urlInput.text.toString().trim().ifEmpty { "http://127.0.0.1:3001" })
                 .putString("wa_bot_template", templateInput.text.toString())
                 .putString("wa_bot_delay", delayInput.text.toString().trim().ifEmpty { "5" })
+                .putString("wa_bot_channel_id", channelIdInput.text.toString().trim())
+                .putString("wa_bot_channel_name", channelNameInput.text.toString().trim())
                 .apply()
             WaBotClient.setBotUrl(this, urlInput.text.toString())
             toast("Pengaturan disimpan")

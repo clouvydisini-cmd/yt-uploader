@@ -87,6 +87,8 @@ class SettingsActivity : AppCompatActivity() {
     private lateinit var waBotUrlInput: EditText
     private lateinit var waBotTemplateInput: EditText
     private lateinit var waBotDelayInput: EditText
+    private lateinit var waBotChannelIdInput: EditText
+    private lateinit var waBotChannelNameInput: EditText
     private lateinit var waBotSaveButton: Button
 
     private var pendingTokenCallback: ((String) -> Unit)? = null
@@ -153,6 +155,8 @@ class SettingsActivity : AppCompatActivity() {
         waBotUrlInput = findViewById(R.id.waBotUrlInput)
         waBotTemplateInput = findViewById(R.id.waBotTemplateInput)
         waBotDelayInput = findViewById(R.id.waBotDelayInput)
+        waBotChannelIdInput = findViewById(R.id.waBotChannelIdInput)
+        waBotChannelNameInput = findViewById(R.id.waBotChannelNameInput)
         waBotSaveButton = findViewById(R.id.waBotSaveButton)
 
         val formatLabels = SnapAnyApi.SUPPORTED_FORMATS.map { SnapAnyApi.formatLabel(it) }
@@ -184,6 +188,8 @@ class SettingsActivity : AppCompatActivity() {
         waBotUrlInput.setText(prefs.getString("wa_bot_url", "http://127.0.0.1:3001").orEmpty())
         waBotTemplateInput.setText(prefs.getString("wa_bot_template", "Link Download : {link}").orEmpty())
         waBotDelayInput.setText(prefs.getString("wa_bot_delay", "5").orEmpty())
+        waBotChannelIdInput.setText(prefs.getString("wa_bot_channel_id", "").orEmpty())
+        waBotChannelNameInput.setText(prefs.getString("wa_bot_channel_name", "").orEmpty())
 
         val savedLang = MineIdClient.normalizeLang(prefs.getString("addon_dlc_lang", ""))
         dlcLangSpinner.setSelection(
@@ -435,6 +441,8 @@ class SettingsActivity : AppCompatActivity() {
             .putString("wa_bot_url", waBotUrlInput.text.toString().trim().ifEmpty { "http://127.0.0.1:3001" })
             .putString("wa_bot_template", waBotTemplateInput.text.toString())
             .putString("wa_bot_delay", waBotDelayInput.text.toString().trim().ifEmpty { "5" })
+            .putString("wa_bot_channel_id", waBotChannelIdInput.text.toString().trim())
+            .putString("wa_bot_channel_name", waBotChannelNameInput.text.toString().trim())
             .apply()
         Toast.makeText(this, "Pengaturan bot WhatsApp disimpan", Toast.LENGTH_SHORT).show()
     }

@@ -441,6 +441,38 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_marginTop="10dp"
+                    android:text="ID saluran sumber (opsional)" />
+
+                <EditText
+                    android:id="@+id/waBotChannelIdInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="120363xxxxx@newsletter"
+                    android:inputType="text"
+                    android:singleLine="true" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:text="Nama saluran sumber (bisa diisi sesuka hati)" />
+
+                <EditText
+                    android:id="@+id/waBotChannelNameInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:hint="Nama Saluran"
+                    android:inputType="text"
+                    android:singleLine="true" />
+
+                <TextView
+                    style="@style/Widget.YtUploader.FieldLabel"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
                     android:text='Target grup/saluran diatur lewat endpoint bot: POST /targets { &quot;id&quot;: &quot;...@g.us&quot; }' />
 
                 <com.google.android.material.button.MaterialButton
