@@ -78,7 +78,30 @@ object UploadQueue {
         save(ctx, list)
     }
 
-    fun count(ctx: Context): Int = load(ctx).size
+    /**
+     * Antrian aktif: buang item yang prosesnya sudah gagal/selesai supaya tidak
+     * dihitung lagi dan item setelahnya bisa lanjut diproses.
+     */
+    fun active(ctx: Context): MutableList<QueueItem> {
+        val all = load(ctx)
+        val inactive = ProcessStore.load(ctx)
+            .filter { it.status == ProcessInfo.STATUS_FAILED || it.status == ProcessInfo.STATUS_DONE }
+            .map { it.id }
+            .toSet()
+        if (inactive.isEmpty()) return all
+        val keep = mutableListOf<QueueItem>()
+        val removed = mutableListOf<QueueItem>()
+        for (item in all) {
+            if (item.id in inactive) removed.add(item) else keep.add(item)
+        }
+        if (removed.isNotEmpty()) {
+            save(ctx, keep)
+            for (item in removed) deleteFiles(ctx, item)
+        }
+        return keep
+    }
+
+    fun count(ctx: Context): Int = active(ctx).size
 
     /** Simpan thumbnail ke storage internal dengan ekstensi asli, kembalikan path-nya. */
     fun storeThumb(ctx: Context, src: File): String {

@@ -10,7 +10,7 @@ class YtUploaderApp : Application() {
         AppCompatDelegate.setDefaultNightMode(if (dark) AppCompatDelegate.MODE_NIGHT_YES else AppCompatDelegate.MODE_NIGHT_NO)
         AppLog.init(this)
         // Lanjutkan antrian upload yang tertunda (mis. setelah app ditutup atau update).
-        runCatching { if (UploadQueue.count(this) > 0) UploadWorker.schedule(this) }
+        runCatching { if (UploadQueue.active(this).isNotEmpty()) UploadWorker.schedule(this) }
         val prev = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             AppLog.log("CRASH", "Thread=${thread.name}\n${throwable.stackTraceToString()}")

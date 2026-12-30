@@ -25,7 +25,7 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         AppLog.init(ctx)
-        val queue = UploadQueue.load(ctx)
+        val queue = UploadQueue.active(ctx)
         if (queue.isEmpty()) return Result.success()
 
         val item = queue.first()
@@ -231,13 +231,30 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 return Result.success()
             }
             val reason = if (e is java.net.UnknownHostException || e.cause is java.net.UnknownHostException) {
-                "tidak ada koneksi internet / DNS gagal. Antrian dicoba lagi otomatis."
+                "tidak ada koneksi internet / DNS gagal"
             } else {
-                e.message.orEmpty()
+                e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+            }
+            // Batasi percobaan ulang: setelah beberapa kali gagal, tandai gagal
+            // dan keluarkan dari antrian supaya item berikutnya tetap jalan.
+            val maxAttempts = 3
+            if (runAttemptCount + 1 >= maxAttempts) {
+                ProcessStore.failRunningStep(
+                    ctx, item.id,
+                    reason
+                )
+                notifyStatus(
+                    ctx,
+                    "Gagal upload ${item.title}: $reason\nItem dikeluarkan dari antrian."
+                )
+                UploadQueue.remove(ctx, item.id)
+                UploadQueue.deleteFiles(ctx, item)
+                scheduleNext(ctx)
+                return Result.success()
             }
             ProcessStore.update(
                 ctx, item.id,
-                status = ProcessInfo.STATUS_QUEUED,
+                status = ProcessInfo.STATUS_UPLOADING,
                 stepKey = ProcessStep.KEY_UPLOAD_VIDEO,
                 stepState = ProcessStep.PENDING,
                 stepDetail = "Akan dicoba lagi: $reason"

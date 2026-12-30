@@ -78,7 +78,7 @@ class StatusActivity : AppCompatActivity() {
     }
 
     private fun render() {
-        val queue = UploadQueue.load(this)
+        val queue = UploadQueue.active(this)
         for (item in queue) ProcessStore.ensureForQueueItem(this, item)
         val processes = ProcessStore.load(this)
         val queueIds = queue.map { it.id }.toSet()

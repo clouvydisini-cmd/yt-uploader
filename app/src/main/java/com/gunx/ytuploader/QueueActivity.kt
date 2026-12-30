@@ -47,7 +47,7 @@ class QueueActivity : AppCompatActivity() {
 
     private fun refresh() {
         queueList.removeAllViews()
-        val items = UploadQueue.load(this)
+        val items = UploadQueue.active(this)
         statusText.text = if (items.isEmpty()) {
             "Antrian kosong."
         } else {
