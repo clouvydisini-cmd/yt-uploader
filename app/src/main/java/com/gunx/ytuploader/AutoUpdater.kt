@@ -6,10 +6,13 @@ import android.app.ProgressDialog
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.content.pm.SigningInfo
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import java.security.MessageDigest
 import androidx.core.content.FileProvider
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.Dispatchers
@@ -178,6 +181,7 @@ object AutoUpdater {
                     if (!resp.isSuccessful) throw Exception("HTTP ${resp.code}")
                     val body = resp.body ?: throw Exception("Respons kosong")
                     val total = body.contentLength()
+                    var written = 0L
                     body.byteStream().use { input ->
                         FileOutputStream(outFile).use { out ->
                             val buf = ByteArray(64 * 1024)
@@ -197,7 +201,12 @@ object AutoUpdater {
                                     }
                                 }
                             }
+                            written = done
                         }
+                    }
+                    if (total > 0 && written != total) {
+                        outFile.delete()
+                        throw Exception("Unduhan tidak lengkap ($written/$total byte)")
                     }
                 }
                 outFile
@@ -212,8 +221,82 @@ object AutoUpdater {
 
         activity.runOnUiThread {
             progressDialog.dismiss()
+            val blocked = archiveProblem(activity, file)
+            if (blocked != null) {
+                file.delete()
+                AlertDialog.Builder(activity)
+                    .setTitle("Update tidak bisa dipasang")
+                    .setMessage(blocked)
+                    .setPositiveButton("Tutup", null)
+                    .show()
+                return@runOnUiThread
+            }
             installApk(activity, file, tag)
         }
+    }
+
+    /**
+     * Cek file APK sebelum dibuka installer. Mengembalikan pesan masalah,
+     * atau null jika APK valid dan tanda tangannya sama dengan app terpasang.
+     */
+    private fun archiveProblem(activity: Activity, file: File): String? {
+        val pm = activity.packageManager
+        val archive = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageArchiveInfo(file.absolutePath, PackageManager.GET_SIGNATURES)
+            }
+        } catch (_: Exception) {
+            null
+        } ?: return "File APK rusak atau tidak lengkap. Coba unduh ulang."
+        if (archive.packageName != activity.packageName) {
+            return "File APK bukan untuk aplikasi ini."
+        }
+        val archiveDigest = archiveCertDigest(pm, archive) ?: return null
+        val installed = try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getPackageInfo(activity.packageName, PackageManager.GET_SIGNATURES)
+            }
+        } catch (_: Exception) {
+            return null
+        }
+        val installedDigest = installedCertDigest(pm, installed) ?: return null
+        if (archiveDigest != installedDigest) {
+            return "Tanda tangan APK berbeda dengan aplikasi yang terpasang. " +
+                "Uninstall aplikasi lama dulu, lalu pasang APK ini lagi."
+        }
+        return null
+    }
+
+    private fun archiveCertDigest(pm: PackageManager, archive: android.content.pm.PackageInfo): String? {
+        val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si: SigningInfo? = archive.signingInfo
+            if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            archive.signatures
+        }
+        val first = certs?.firstOrNull() ?: return null
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(first.toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
+    private fun installedCertDigest(pm: PackageManager, info: android.content.pm.PackageInfo): String? {
+        val certs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            val si: SigningInfo? = info.signingInfo
+            if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+        } else {
+            @Suppress("DEPRECATION")
+            info.signatures
+        }
+        val first = certs?.firstOrNull() ?: return null
+        val md = MessageDigest.getInstance("SHA-256")
+        return md.digest(first.toByteArray()).joinToString("") { "%02x".format(it) }
     }
 
     private fun installApk(activity: Activity, file: File, tag: String) {

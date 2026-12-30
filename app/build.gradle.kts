@@ -25,6 +25,8 @@ android {
             keyAlias = "androiddebugkey"
             keyPassword = "android"
             storeType = "PKCS12"
+            enableV1Signing = true
+            enableV2Signing = true
         }
     }
 
