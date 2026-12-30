@@ -92,7 +92,21 @@ class WaBotActivity : AppCompatActivity() {
                 val code = res.optString("code", "-")
                 lastPairingCode = code
                 pairingCodeText.text = "Kode pairing: $code"
-                log("Kode pairing: $code")
+                log("Kode pairing: $code. Tautkan di WhatsApp, lalu tunggu.")
+                lifecycleScope.launch {
+                    for (i in 1..12) {
+                        kotlinx.coroutines.delay(5000)
+                        val st = withContext(Dispatchers.IO) { WaBotClient.status(this@WaBotActivity) }
+                        val c = st?.optBoolean("connected", false) == true
+                        if (c) {
+                            statusText.text = "Status: terhubung"
+                            log("WhatsApp terhubung")
+                            toast("Terhubung")
+                            return@launch
+                        }
+                    }
+                    log("Belum terhubung. Cek status manual.")
+                }
             }
         }
 

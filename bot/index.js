@@ -14,6 +14,8 @@ let pairingCode = null;
 let startingPromise = null;
 let reconnectTimer = null;
 let pairingInProgress = false;
+let pairingActive = false;
+let pairingStartedAt = 0;
 
 function loadTargets() {
   try { return JSON.parse(fs.readFileSync(TARGETS_FILE, 'utf8')); } catch (e) { return []; }
@@ -60,7 +62,9 @@ async function startSock() {
         logger: pino({ level: 'silent' }),
         printQRInTerminal: false,
         auth: state,
-        browser: ['YT Uploader Bot', 'Chrome', '1.0']
+        browser: ['YT Uploader Bot', 'Chrome', '1.0'],
+        connectTimeoutMs: 60000,
+        qrTimeout: 300000
       });
       sock.ev.on('creds.update', saveCreds);
       sock.ev.on('connection.update', (update) => {
@@ -72,6 +76,9 @@ async function startSock() {
         if (connection === 'open') {
           connected = true;
           ready = true;
+          pairingActive = false;
+          pairingInProgress = false;
+          pairingCode = null;
           console.log('WhatsApp terhubung');
         }
         if (connection === 'close') {
@@ -82,11 +89,13 @@ async function startSock() {
           const reason = lastDisconnect && lastDisconnect.error ? lastDisconnect.error.message : '';
           console.log('Koneksi tertutup, kode:', statusCode, reason);
           const shouldReconnect = statusCode !== DisconnectReason.loggedOut;
-          // Hanya auto-reconnect jika sesi sudah terdaftar; sesi belum terdaftar
-          // tidak perlu loop QR yang memicu rate limit.
-          if (shouldReconnect && registered && !pairingInProgress) {
+          // Reconnect jika sesi terdaftar, atau sedang pairing, atau server minta restart (515).
+          const allowReconnect = shouldReconnect &&
+            (registered || pairingActive || statusCode === DisconnectReason.restartRequired);
+          if (allowReconnect && !pairingInProgress) {
+            const delay = statusCode === DisconnectReason.restartRequired ? 1000 : 3000;
             clearReconnect();
-            reconnectTimer = setTimeout(() => { startSock().catch(e => console.error(e)); }, 3000);
+            reconnectTimer = setTimeout(() => { startSock().catch(e => console.error(e)); }, delay);
           } else {
             try { if (sock) sock.end(); } catch (e) {}
             sock = null;
@@ -129,6 +138,7 @@ app.post('/reset', async (req, res) => {
   connected = false;
   ready = false;
   pairingCode = null;
+  pairingActive = false;
   try { await startSock(); } catch (e) { console.error(e); }
   res.json({ ok: true });
 });
@@ -141,19 +151,28 @@ app.post('/pair', async (req, res) => {
       if (connected && sock) {
         return { code: pairingCode, connected: true };
       }
-      // Bersihkan sesi yang belum terdaftar agar pairing mulai bersih.
+      // Bersihkan sesi yang belum terdaftar agar pairing mulai bersih,
+      // kecuali sesi yang sedang dalam proses pairing.
       try {
         const { state } = await useMultiFileAuthState(AUTH_DIR);
-        if (!state.creds.registered) {
+        if (!state.creds.registered && !state.creds.me) {
           fs.rmSync(AUTH_DIR, { recursive: true, force: true });
         }
       } catch (e) { console.error('Gagal cek sesi:', e && e.message); }
 
       pairingCode = null;
+      pairingActive = true;
+      pairingStartedAt = Date.now();
+      // Batasi durasi pairing agar tidak loop selamanya.
+      setTimeout(() => {
+        if (pairingActive && !connected) {
+          pairingActive = false;
+          console.log('Pairing timeout, idle.');
+        }
+      }, 300000);
       await startSock();
       const ok = await waitForReady(15000);
       if (!ok || !sock) throw new Error('socket belum siap');
-      // Beri waktu singkat agar WebSocket benar-benar terbuka.
       await new Promise(r => setTimeout(r, 1500));
       if (!sock) throw new Error('socket tertutup');
       pairingInProgress = true;
