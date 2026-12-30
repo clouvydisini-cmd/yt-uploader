@@ -82,7 +82,7 @@ class WaBotActivity : AppCompatActivity() {
         }
 
         startTermuxButton.setOnClickListener {
-            val cmd = "pkg install -y git nodejs openssh 2>/dev/null; npm config set allow-git true; if [ ! -d ~/yt-uploader-bot ]; then git clone https://github.com/clouvydisini-cmd/yt-uploader.git ~/yt-uploader-tmp && mv ~/yt-uploader-tmp/bot ~/yt-uploader-bot && rm -rf ~/yt-uploader-tmp; fi; cd ~/yt-uploader-bot && ( [ -d node_modules ] || npm install --allow-git ) && npm start"
+            val cmd = "pkg install -y git nodejs openssh 2>/dev/null; npm config set allow-git all; if [ ! -d ~/yt-uploader-bot ]; then git clone https://github.com/clouvydisini-cmd/yt-uploader.git ~/yt-uploader-tmp && mv ~/yt-uploader-tmp/bot ~/yt-uploader-bot && rm -rf ~/yt-uploader-tmp; fi; cd ~/yt-uploader-bot && ( [ -d node_modules ] || npm install --allow-git=all ) && npm start"
             // Salin perintah ke clipboard supaya bisa ditempel manual.
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("bot", cmd))
