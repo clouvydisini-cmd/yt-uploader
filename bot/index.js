@@ -94,6 +94,8 @@ async function startSock() {
             (registered || pairingActive || statusCode === DisconnectReason.restartRequired);
           if (allowReconnect && !pairingInProgress) {
             const delay = statusCode === DisconnectReason.restartRequired ? 1000 : 3000;
+            console.log('Mencoba reconnect dalam', delay, 'ms...');
+            try { if (sock) sock.end(); } catch (e) {}
             clearReconnect();
             reconnectTimer = setTimeout(() => { startSock().catch(e => console.error(e)); }, delay);
           } else {
