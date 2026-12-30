@@ -112,5 +112,3 @@ app.post('/send', async (req, res) => {
 });
 
 app.listen(PORT, () => console.log('Bot HTTP listening on', PORT));
-EOF
-node --check index.js && echo OK
