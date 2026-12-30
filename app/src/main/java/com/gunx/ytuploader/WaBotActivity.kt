@@ -82,21 +82,54 @@ class WaBotActivity : AppCompatActivity() {
         }
 
         startTermuxButton.setOnClickListener {
-            val intent = Intent().apply {
-                setClassName("com.termux", "com.termux.app.RunCommandService")
-                action = "com.termux.RUN_COMMAND"
-                putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
-                putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", "cd ~/yt-uploader-bot && npm start"))
-                putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
-                putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
-            }
+            val cmd = "cd ~/yt-uploader-bot && npm start"
+            // Salin perintah ke clipboard supaya bisa ditempel manual.
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("bot", cmd))
+            var ok = false
+            // Metode 1: RunCommandService (Termux baru).
             try {
-                startService(intent)
-                toast("Perintah dikirim ke Termux")
-                log("Perintah jalankan bot dikirim ke Termux")
-            } catch (e: Exception) {
-                toast("Termux tidak ditemukan atau tidak mengizinkan")
-                log("Gagal jalankan Termux: ${e.message}")
+                val i1 = Intent().apply {
+                    setClassName("com.termux", "com.termux.app.RunCommandService")
+                    action = "com.termux.RUN_COMMAND"
+                    putExtra("com.termux.RUN_COMMAND_PATH", "/data/data/com.termux/files/usr/bin/bash")
+                    putExtra("com.termux.RUN_COMMAND_ARGUMENTS", arrayOf("-c", cmd))
+                    putExtra("com.termux.RUN_COMMAND_WORKDIR", "/data/data/com.termux/files/home")
+                    putExtra("com.termux.RUN_COMMAND_BACKGROUND", true)
+                }
+                startService(i1)
+                ok = true
+            } catch (_: Exception) {
+            }
+            // Metode 2: TermuxActivity dengan extra execute (Termux lama).
+            if (!ok) {
+                try {
+                    val i2 = Intent().apply {
+                        setClassName("com.termux", "com.termux.app.TermuxActivity")
+                        putExtra("com.termux.execute", cmd)
+                        putExtra("com.termux.execute_background", true)
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    startActivity(i2)
+                    ok = true
+                } catch (_: Exception) {
+                }
+            }
+            // Metode 3: buka aplikasi Termux saja.
+            if (!ok) {
+                try {
+                    val pm = packageManager
+                    val launch = pm.getLaunchIntentForPackage("com.termux")
+                    if (launch != null) { startActivity(launch); ok = true }
+                } catch (_: Exception) {
+                }
+            }
+            if (ok) {
+                toast("Perintah disalin. Tempel di Termux jika tidak otomatis jalan.")
+                log("Perintah: $cmd (disalin ke clipboard)")
+            } else {
+                toast("Termux tidak terpasang")
+                log("Termux tidak ditemukan. Pasang dari F-Droid.")
                 try {
                     startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://f-droid.org/packages/com.termux/")))
                 } catch (_: Exception) {
