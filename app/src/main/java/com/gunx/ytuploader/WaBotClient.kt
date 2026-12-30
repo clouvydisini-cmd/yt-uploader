@@ -94,8 +94,11 @@ object WaBotClient {
             }
             val body = JSONObject().apply { put("phone", phone) }.toString()
             conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
-            val text = conn.inputStream.bufferedReader().readText()
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val text = stream?.bufferedReader()?.readText().orEmpty()
             conn.disconnect()
+            if (text.isBlank()) return null
             JSONObject(text)
         } catch (e: Exception) {
             AppLog.log("WABOT", "Gagal pair: ${e.message}")

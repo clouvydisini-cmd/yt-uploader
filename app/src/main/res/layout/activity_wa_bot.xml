@@ -123,6 +123,14 @@
                     android:textColor="@color/primary"
                     android:textSize="14sp"
                     android:textStyle="bold" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/waBotCopyPairingCodeButton"
+                    style="@style/Widget.YtUploader.Button.Tonal"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="Salin Kode Pairing" />
             </LinearLayout>
 
             <LinearLayout

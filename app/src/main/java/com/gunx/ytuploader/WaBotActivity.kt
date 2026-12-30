@@ -21,6 +21,7 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var urlInput: EditText
     private lateinit var phoneInput: EditText
     private lateinit var pairButton: Button
+    private lateinit var copyPairingCodeButton: Button
     private lateinit var statusButton: Button
     private lateinit var startTermuxButton: Button
     private lateinit var statusText: TextView
@@ -35,6 +36,7 @@ class WaBotActivity : AppCompatActivity() {
     private lateinit var saveButton: Button
     private lateinit var testButton: Button
     private lateinit var logText: TextView
+    private var lastPairingCode: String = "-"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +48,7 @@ class WaBotActivity : AppCompatActivity() {
         urlInput = findViewById(R.id.waBotUrlInput)
         phoneInput = findViewById(R.id.waBotPhoneInput)
         pairButton = findViewById(R.id.waBotPairButton)
+        copyPairingCodeButton = findViewById(R.id.waBotCopyPairingCodeButton)
         statusButton = findViewById(R.id.waBotStatusButton)
         startTermuxButton = findViewById(R.id.waBotStartTermuxButton)
         statusText = findViewById(R.id.waBotStatusText)
@@ -75,14 +78,21 @@ class WaBotActivity : AppCompatActivity() {
                 log("Meminta kode pairing...")
                 val res = withContext(Dispatchers.IO) { WaBotClient.pair(this@WaBotActivity, phone) }
                 if (res == null) { log("Gagal minta kode pairing"); toast("Gagal"); return@launch }
+                if (res.has("error")) {
+                    val err = res.optString("error")
+                    log("Gagal minta kode: $err")
+                    toast(err)
+                    return@launch
+                }
                 val code = res.optString("code", "-")
+                lastPairingCode = code
                 pairingCodeText.text = "Kode pairing: $code"
                 log("Kode pairing: $code")
             }
         }
 
         startTermuxButton.setOnClickListener {
-            val cmd = "pkg install -y git nodejs openssh 2>/dev/null; npm config set allow-git all; if [ ! -d ~/yt-uploader-bot ]; then git clone https://github.com/clouvydisini-cmd/yt-uploader.git ~/yt-uploader-tmp && mv ~/yt-uploader-tmp/bot ~/yt-uploader-bot && rm -rf ~/yt-uploader-tmp; fi; cd ~/yt-uploader-bot && ( [ -d node_modules ] || npm install --allow-git=all ) && npm start"
+            val cmd = "pkg install -y git nodejs openssh 2>/dev/null; npm config set allow-git all; if [ ! -d ~/yt-uploader-bot ]; then git clone https://github.com/clouvydisini-cmd/yt-uploader.git ~/yt-uploader-tmp && mv ~/yt-uploader-tmp/bot ~/yt-uploader-bot && rm -rf ~/yt-uploader-tmp; fi; cd ~/yt-uploader-bot && curl -sL -o index.js https://raw.githubusercontent.com/clouvydisini-cmd/yt-uploader/main/bot/index.js && curl -sL -o package.json https://raw.githubusercontent.com/clouvydisini-cmd/yt-uploader/main/bot/package.json && npm install --allow-git=all && npm start"
             // Salin perintah ke clipboard supaya bisa ditempel manual.
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("bot", cmd))
@@ -137,6 +147,16 @@ class WaBotActivity : AppCompatActivity() {
             }
         }
 
+        copyPairingCodeButton.setOnClickListener {
+            if (lastPairingCode.isBlank() || lastPairingCode == "-") {
+                toast("Belum ada kode pairing")
+                return@setOnClickListener
+            }
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("pairing", lastPairingCode))
+            toast("Kode pairing disalin")
+        }
+
         statusButton.setOnClickListener {
             WaBotClient.setBotUrl(this, urlInput.text.toString())
             lifecycleScope.launch {
@@ -145,6 +165,7 @@ class WaBotActivity : AppCompatActivity() {
                 if (res == null) { log("Bot tidak terjangkau"); toast("Bot tidak terjangkau"); return@launch }
                 val connected = res.optBoolean("connected", false)
                 val code = res.optString("pairingCode", "-")
+                lastPairingCode = if (code.isBlank()) "-" else code
                 statusText.text = "Status: ${if (connected) "terhubung" else "belum terhubung"}"
                 pairingCodeText.text = "Kode pairing: ${if (code.isBlank()) "-" else code}"
                 log("Status: connected=$connected pairingCode=$code")
