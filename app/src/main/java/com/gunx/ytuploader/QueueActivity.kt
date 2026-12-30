@@ -33,8 +33,12 @@ class QueueActivity : AppCompatActivity() {
         processButton = findViewById(R.id.processButton)
 
         processButton.setOnClickListener {
-            UploadWorker.schedule(this)
-            Toast.makeText(this, "Antrian sedang diproses", Toast.LENGTH_SHORT).show()
+            if (UploadQueue.active(this).isEmpty()) {
+                Toast.makeText(this, "Antrian kosong", Toast.LENGTH_SHORT).show()
+            } else {
+                UploadWorker.forceSchedule(this)
+                Toast.makeText(this, "Antrian sedang diproses", Toast.LENGTH_SHORT).show()
+            }
         }
         setupBottomNav()
         refresh()

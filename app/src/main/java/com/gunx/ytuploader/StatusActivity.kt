@@ -10,6 +10,7 @@ import android.view.View
 import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
+import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.google.android.material.bottomnavigation.BottomNavigationView
@@ -234,6 +235,65 @@ class StatusActivity : AppCompatActivity() {
         container.addView(statusView)
         container.addView(stepsContainer)
         renderSteps(stepsContainer, steps)
+
+        // Tombol aksi khusus item yang masih ada di antrian.
+        val queueItem = UploadQueue.load(this).firstOrNull { it.id == id }
+        if (queueItem != null) {
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = (12 * density).toInt() }
+            }
+            val processBtn = com.google.android.material.button.MaterialButton(this).apply {
+                text = "Proses"
+                isAllCaps = false
+                setOnClickListener {
+                    activeDialog?.dismiss()
+                    if (UploadQueue.active(this@StatusActivity).isEmpty()) {
+                        Toast.makeText(this@StatusActivity, "Antrian kosong", Toast.LENGTH_SHORT).show()
+                    } else {
+                        UploadWorker.forceSchedule(this@StatusActivity)
+                        Toast.makeText(this@StatusActivity, "Memproses antrian", Toast.LENGTH_SHORT).show()
+                    }
+                    render()
+                }
+            }
+            val deleteBtn = com.google.android.material.button.MaterialButton(
+                this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle
+            ).apply {
+                text = "Hapus Antrian"
+                isAllCaps = false
+                setTextColor(getColor(R.color.danger))
+                setOnClickListener {
+                    AlertDialog.Builder(this@StatusActivity)
+                        .setTitle("Hapus dari antrian?")
+                        .setMessage(queueItem.title.ifBlank { "Item ini" })
+                        .setPositiveButton("Hapus") { _, _ ->
+                            activeDialog?.dismiss()
+                            UploadQueue.remove(this@StatusActivity, queueItem.id)
+                            UploadQueue.deleteFiles(this@StatusActivity, queueItem)
+                            ProcessStore.remove(this@StatusActivity, queueItem.id)
+                            if (UploadQueue.count(this@StatusActivity) == 0) {
+                                UploadWorker.cancel(this@StatusActivity)
+                            }
+                            AppLog.log("QUEUE", "Hapus antrian dari status: ${queueItem.title}")
+                            Toast.makeText(this@StatusActivity, "Dihapus dari antrian", Toast.LENGTH_SHORT).show()
+                            render()
+                        }
+                        .setNegativeButton("Batal", null)
+                        .show()
+                }
+            }
+            actions.addView(deleteBtn, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { marginEnd = (8 * density).toInt() })
+            actions.addView(processBtn)
+            container.addView(actions)
+        }
 
         val dialog = AlertDialog.Builder(this)
             .setView(container)

@@ -339,10 +339,22 @@ class UploadWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
 
     companion object {
         private const val NOTIF_ID_STATUS = 8801
+        private const val UNIQUE_NAME = "upload_queue_slot"
 
         fun schedule(ctx: Context) {
             val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
-            WorkManager.getInstance(ctx).enqueueUniqueWork("upload_queue_slot", ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+            WorkManager.getInstance(ctx).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.APPEND_OR_REPLACE, req)
+        }
+
+        /** Batalkan antrian yang macet lalu mulai ulang dari item pertama. */
+        fun forceSchedule(ctx: Context) {
+            val req = OneTimeWorkRequestBuilder<UploadWorker>().build()
+            WorkManager.getInstance(ctx).enqueueUniqueWork(UNIQUE_NAME, ExistingWorkPolicy.REPLACE, req)
+        }
+
+        /** Hentikan worker antrian yang sedang menunggu/berjalan. */
+        fun cancel(ctx: Context) {
+            WorkManager.getInstance(ctx).cancelUniqueWork(UNIQUE_NAME)
         }
     }
 }
